@@ -2331,8 +2331,9 @@
   window.addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', scrollY > 4), { passive: true });
 
   document.addEventListener('click', async e => {
-    const t = e.target.closest('[data-action],[data-space],[data-txspace],[data-homeiam],[data-settle],[data-hmdel],[data-hmmode],[data-homepaid],[data-sim],[data-simset],[data-simgoal],[data-dtab],[data-mtab],[data-debt],[data-debttype],[data-debtop],[data-recv],[data-recvkind],[data-collect],[data-remind],[data-ics-debt],[data-ics-rec],[data-splitpayer],[data-splitp],[data-splitinc],[data-splitdec],[data-syncmode],[data-freq],[data-recstop],[data-edit],[data-type],[data-cat],[data-sub],[data-hview],[data-impi],[data-impmode],[data-day],[data-pat],[data-inv],[data-invop],[data-invtype],[data-filter-type],[data-budget],[data-budget-del],[data-goal-add],[data-goal-edit],[data-goal-del],[data-op]');
+    const t = e.target.closest('[data-onb],[data-onbcur],[data-onbpick],[data-onbfirst],[data-action],[data-space],[data-txspace],[data-homeiam],[data-settle],[data-hmdel],[data-hmmode],[data-homepaid],[data-sim],[data-simset],[data-simgoal],[data-dtab],[data-mtab],[data-debt],[data-debttype],[data-debtop],[data-recv],[data-recvkind],[data-collect],[data-remind],[data-ics-debt],[data-ics-rec],[data-splitpayer],[data-splitp],[data-splitinc],[data-splitdec],[data-syncmode],[data-freq],[data-recstop],[data-edit],[data-type],[data-cat],[data-sub],[data-hview],[data-impi],[data-impmode],[data-day],[data-pat],[data-inv],[data-invop],[data-invtype],[data-filter-type],[data-budget],[data-budget-del],[data-goal-add],[data-goal-edit],[data-goal-del],[data-op]');
     if (!t) return;
+    if (ui.onb && onbClick(t)) return;
     const a = t.dataset.action;
 
     if (t.dataset.edit) return openTx(t.dataset.edit);
@@ -2580,6 +2581,8 @@
   });
 
   document.addEventListener('keydown', e => {
+    if (ui.onb && e.key === 'Enter' && e.target.id === 'onbName') { e.preventDefault(); ui.onb.name = e.target.value.trim(); ui.onb.step++; drawOnb(); return; }
+    if (ui.onb) return;
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-edit],[data-budget],[data-inv],[data-debt],[data-recv]')) { e.preventDefault(); e.target.click(); }
     if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !sheet.open && !e.target.matches('input,textarea,select')) { e.preventDefault(); openTx(); }
   });
@@ -3524,11 +3527,116 @@
     }
   };
 
+
+  // =====================================================================
+  // Bienvenida: solo la primera vez. Cuatro pasos, todos se pueden omitir.
+  // =====================================================================
+  const ONB_PICKS = [
+    { id: 'gastos', icon: 'person', name: 'Mis gastos', hint: 'En qué se va tu dinero cada mes' },
+    { id: 'negocio', icon: 'store', name: 'Mi negocio', hint: 'Ventas, utilidad, impuestos y tu sueldo', biz: true },
+    { id: 'casa', icon: 'house', name: 'La casa', hint: 'Con quién vives y quién aporta qué' },
+    { id: 'deudas', icon: 'card', name: 'Mis deudas', hint: 'Tarjetas, préstamos y quién te debe' },
+    { id: 'ahorro', icon: 'vault', name: 'Ahorro e inversión', hint: 'Metas, CETES, fondos y más' }
+  ];
+  const guessCurrency = () => {
+    const l = (navigator.language || 'es-MX').toLowerCase();
+    return { 'es-mx': 'MXN', 'en-us': 'USD', 'es-us': 'USD', 'es-es': 'EUR', 'es-co': 'COP', 'es-ar': 'ARS', 'es-cl': 'CLP', 'es-pe': 'PEN' }[l] || (l.startsWith('en') ? 'USD' : 'MXN');
+  };
+  // Quien ya usaba DOMI no ve la bienvenida
+  if (state.settings.onboarded === undefined) {
+    let hadSync = false; try { hadSync = !!localStorage.getItem('domi.sync.v1'); } catch (e) { /* */ }
+    if (state.tx.length || state.goals.length || state.settings.name || hadSync) { state.settings.onboarded = true; try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* */ } }
+  }
+  const onbMark = '<svg class="onb-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".08"/><path d="M10.5 8.5h4.75a7.5 7.5 0 0 1 0 15H10.5z" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" fill="none"/><circle cx="16.5" cy="16" r="2.4" fill="#3bff8a"/></svg>';
+  const onbHtml = () => {
+    const o = ui.onb, dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
+    const skip = '<button type="button" class="onb-skip" data-onb="skip">Omitir</button>';
+    if (o.step === 1) return `<div class="onb-body onb-cover">${onbMark}<div class="grow"></div>
+      <h1 class="onb-big">Tu dinero.<br><span>Bajo tu</span><br>dominio<i>.</i></h1>
+      <p class="onb-lede">Gastos, deudas, ahorro, tu negocio y la casa, en un solo lugar. Sin anuncios.</p>
+      <div class="onb-cta"><button type="button" class="btn green" data-onb="next">Empezar</button><button type="button" class="btn" data-onb="login">Ya tengo cuenta</button></div>
+      <p class="onb-priv">${icon('shield')}Tus datos viven en tu dispositivo</p></div>`;
+    if (o.step === 2) return `<div class="onb-body">${dots}${skip}<h2 class="onb-h">¿Cómo te llamas?</h2><p class="onb-lede">Para saludarte. Nadie más lo ve.</p>
+      <input class="input onb-name" id="onbName" maxlength="24" autocomplete="given-name" placeholder="Tu nombre" value="${esc(o.name)}">
+      <span class="field-label" style="margin-top:22px">Tu moneda</span>
+      <div class="onb-curs" role="group" aria-label="Moneda">${Object.keys(CURRENCIES).map(c => `<button type="button" data-onbcur="${c}" aria-pressed="${o.currency === c}">${c}</button>`).join('')}</div>
+      <div class="grow"></div><div class="onb-cta"><button type="button" class="btn green" data-onb="next">Continuar</button></div></div>`;
+    if (o.step === 3) return `<div class="onb-body">${dots}${skip}<h2 class="onb-h">¿Qué quieres controlar?</h2><p class="onb-lede">Elige todo lo que aplique. DOMI se arma a tu medida y puedes cambiarlo después.</p>
+      <div class="onb-opts">${ONB_PICKS.map(x => `<button type="button" class="onb-opt ${x.biz ? 'bz' : ''}" data-onbpick="${x.id}" aria-pressed="${o.picks.includes(x.id)}"><span class="oi">${icon(x.icon)}</span><span><b>${x.name}</b><small>${x.hint}</small></span><span class="ck">${icon('check', 3)}</span></button>`).join('')}</div>
+      <div class="grow"></div><div class="onb-cta"><button type="button" class="btn green" data-onb="next">Continuar</button></div></div>`;
+    const firsts = [
+      { id: 'stmt', icon: 'upload', name: 'Importar mi estado de cuenta', hint: 'El CSV de tu banco: DOMI lo categoriza solo' },
+      { id: 'income', icon: 'plus', name: 'Registrar mi ingreso del mes', hint: 'Tu sueldo o lo que te pagaron' },
+      ...(o.picks.includes('negocio') ? [{ id: 'sale', icon: 'store', name: 'Registrar una venta', hint: 'Lo primero que cobró tu negocio' }] : []),
+      ...(o.picks.includes('casa') ? [{ id: 'home', icon: 'house', name: 'Configurar la casa', hint: 'Quiénes viven y cómo se reparten' }] : []),
+      ...(o.picks.includes('deudas') ? [{ id: 'debt', icon: 'card', name: 'Agregar una deuda', hint: 'Tarjeta, préstamo o lo que debes' }] : []),
+      ...(o.picks.includes('ahorro') ? [{ id: 'goal', icon: 'vault', name: 'Crear una meta de ahorro', hint: 'Fondo de emergencia, viaje, enganche…' }] : []),
+      { id: 'demo', icon: 'spark', name: 'Explorar con datos de ejemplo', hint: 'Ve todo funcionando y bórralo cuando quieras' }
+    ];
+    const canNotify = !(notifWhere === 'ios-web' && !standalone);
+    return `<div class="onb-body">${dots}<h2 class="onb-h">Tu primer paso</h2><p class="onb-lede">Elige cómo empezar. En un minuto ves tu mes completo.</p>
+      <div class="onb-opts first">${firsts.map(x => `<button type="button" class="onb-opt go" data-onbfirst="${x.id}"><span class="oi">${icon(x.icon)}</span><span><b>${x.name}</b><small>${x.hint}</small></span>${icon('chev', 2.2)}</button>`).join('')}</div>
+      ${canNotify ? `<button type="button" class="toggle-row" role="switch" aria-checked="${o.notify}" data-onb="notify"><span><b>Avisarme de mis pagos</b><small>Un día antes, a las 9:00 a. m.</small></span><span class="switch" aria-hidden="true" aria-checked="${o.notify}"></span></button>` : ''}
+      <div class="grow"></div><button type="button" class="onb-later" data-onb="done">Lo hago después</button>
+      <p class="onb-priv" style="margin-top:6px">${icon('shield')}Sin cuenta: todo se queda en este dispositivo</p></div>`;
+  };
+  const drawOnb = () => {
+    let el = $('#onb');
+    if (!el) { el = document.createElement('div'); el.id = 'onb'; el.className = 'onb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Bienvenida a DOMI'); document.body.appendChild(el); }
+    el.innerHTML = onbHtml(); el.scrollTop = 0;
+    $$('.app, #tabbar').forEach(x => { x.inert = true; });
+  };
+  const showOnb = () => { ui.onb = { step: 1, name: '', currency: guessCurrency(), picks: ['gastos'], notify: true }; drawOnb(); };
+  const onbSync = () => { const n = $('#onbName'); if (n && ui.onb) ui.onb.name = n.value.trim(); };
+  // Aplica lo elegido y cierra la bienvenida
+  const finishOnb = async (then) => {
+    const o = ui.onb || { picks: [] };
+    onbSync();
+    if (o.name) state.settings.name = o.name;
+    if (o.currency) state.settings.currency = o.currency;
+    if (o.picks.includes('negocio') && !state.business) state.business = { name: 'Mi negocio', taxPct: 12.5 };
+    if (!o.picks.includes('casa')) state.settings.homeHint = true;   // no insistir con la casa si no la eligió
+    state.settings.onboarded = true; state.settings.space = 'personal';
+    save();
+    const el = $('#onb'); if (el) { el.classList.add('out'); setTimeout(() => el.remove(), 260); }
+    $$('.app, #tabbar').forEach(x => { x.inert = false; });
+    ui.onb = null;
+    location.hash = 'inicio'; render();
+    if (o.notify && then && notifWhere !== 'ios-web') { try { if (await askNotifPermission()) setNotif({ on: true }); } catch (e) { /* sin permiso */ } }
+    if (then) then();
+    else toast(state.settings.name ? `Listo, ${state.settings.name}. Toca + para registrar tu primer movimiento.` : 'Listo. Toca + para registrar tu primer movimiento.');
+  };
+  const onbClick = t => {
+    const o = ui.onb; if (!o) return false;
+    if (t.dataset.onbcur) { o.currency = t.dataset.onbcur; $$('[data-onbcur]').forEach(b => b.setAttribute('aria-pressed', b === t)); return true; }
+    if (t.dataset.onbpick) { const id = t.dataset.onbpick; o.picks = o.picks.includes(id) ? o.picks.filter(x => x !== id) : [...o.picks, id]; t.setAttribute('aria-pressed', o.picks.includes(id)); return true; }
+    if (t.dataset.onbfirst) {
+      const f = t.dataset.onbfirst;
+      const go = {
+        stmt: () => $('#stmtInput').click(),
+        income: () => { openTx(); ui.draft.type = 'income'; ui.draft.cat = 'salario'; redrawTx(); },
+        sale: () => { state.settings.space = 'biz'; save(); render(); openTx(); ui.draft.type = 'income'; ui.draft.cat = 'servicios-biz'; redrawTx(); },
+        home: () => { location.hash = 'hogar'; setTimeout(openHomeSetup, 80); },
+        debt: () => { location.hash = 'deudas'; ui.debtType = null; setTimeout(() => openSheet(debtForm()), 80); },
+        goal: () => { location.hash = 'patrimonio'; setTimeout(() => openSheet(goalForm()), 80); },
+        demo: () => demo()
+      }[f];
+      finishOnb(go); return true;
+    }
+    const a = t.dataset.onb;
+    if (a === 'next') { onbSync(); o.step++; drawOnb(); if (o.step === 2) setTimeout(() => $('#onbName')?.focus(), 80); return true; }
+    if (a === 'skip' || a === 'done') { finishOnb(null); return true; }
+    if (a === 'login') { finishOnb(() => openSheet(syncForm('login'))); return true; }
+    if (a === 'notify') { o.notify = !o.notify; t.setAttribute('aria-checked', o.notify); t.querySelector('.switch').setAttribute('aria-checked', o.notify); return true; }
+    return false;
+  };
+
   // ---------- Arranque ----------
   // Pide al sistema que no borre los datos de DOMI para liberar espacio
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* no soportado */ }
   runRecurring();
   route();
+  if (state.settings.onboarded !== true) showOnb();
   resumeSync();
   applyNotifs();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

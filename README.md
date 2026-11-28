@@ -34,6 +34,7 @@ App de control de gastos personales para **Mac, Windows, Android e iPhone**. Est
 La página detecta el dispositivo y ofrece la descarga correcta.
 
 ## Funciones
+- **Bienvenida**: la primera vez, cuatro pasos (portada, nombre y moneda, qué quieres controlar, primer paso) que arman la app a tu medida; todo se puede omitir.
 - **Resumen**: balance del mes, tasa de ahorro, ritmo de gasto, gasto por categoría, comparativo de 6 meses y proyección al cierre.
 - **Movimientos** con categoría, cuenta, fecha y nota; búsqueda y filtros.
 - **Servicios y suscripciones detallados**: al elegir Servicios aparecen Luz, Agua, Gas, Internet, Celular, TV/Cable y Mantenimiento; en Suscripciones, Streaming, Música, Gimnasio, Apps, Nube y Videojuegos. Los límites muestran el desglose de cada uno.
