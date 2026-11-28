@@ -601,6 +601,7 @@
     const total = sum(list, x => x.amount);
     return `<section class="card c-upcoming"><div class="card-head"><h2 class="h2">Próximos pagos</h2><button class="link" data-action="rec-list">Recurrentes</button></div>
       <p class="up-total"><span class="eyebrow">Próximos 30 días</span><b class="num">${money(total, { compact: true })}</b></p>
+      ${notifCfg().on || notifWhere === 'ios-web' && !standalone ? '' : `<button class="cal-add" data-action="notif-toggle">${icon('bell')}<span><b>Avísame un día antes</b><small>Una notificación a las ${hh(notifCfg().hour)}, para que no se te pase ningún pago</small></span></button>`}
       <ul class="up-list">${list.slice(0, 6).map(x => `<li><span class="up-date"><b>${parseISO(x.date).getDate()}</b>${MONTHS[parseISO(x.date).getMonth()].slice(0, 3)}</span>
         <span class="up-main"><span class="up-name">${esc(x.name)}</span><span class="up-meta">${icon(x.kind === 'debt' ? 'card' : 'repeat')}${x.kind === 'debt' ? 'Pago de deuda' : freqOf(x.freq).long} · ${untilLabel(x.date)}</span></span>
         <span class="num up-amt">${money(x.amount, { compact: true })}</span></li>`).join('')}</ul>
@@ -1638,6 +1639,7 @@
     return `<div class="page-head"><div><div class="eyebrow">Preferencias</div><h1 class="h1">Ajustes<span>.</span></h1></div></div>
     <div class="grid two-col">
       ${syncCard()}
+      ${notifCard()}
       <section class="card"><h2 class="h2" style="margin-bottom:6px">Perfil</h2><div class="set-list">
         <div class="set-row"><div><div class="label">Tu nombre</div><div class="hint">Para saludarte en el inicio</div></div><input id="setName" value="${esc(s.name)}" placeholder="Opcional" maxlength="24"></div>
         <div class="set-row"><div><div class="label">Mi negocio</div><div class="hint">${state.business ? `${esc(state.business.name)} · apartas ${pctD(state.business.taxPct)} para impuestos` : 'Separa tus finanzas personales de las de tu negocio'}</div></div><button class="btn sm" data-action="biz-setup">${state.business ? 'Editar' : 'Activar'}</button></div>
@@ -2484,6 +2486,12 @@
       case 'receipt': syncDraft(); return $('#receiptInput').click();
       case 'recur-toggle': ui.draft.recur = ui.draft.recur ? null : 'monthly'; return redrawTx();
       case 'rec-list': return openSheet(recListSheet());
+      case 'notif-toggle': return toggleNotifs();
+      case 'notif-before': setNotif({ before: !notifCfg().before }); return render();
+      case 'notif-same': setNotif({ same: !notifCfg().same }); return render();
+      case 'notif-amounts': setNotif({ amounts: !notifCfg().amounts }); return render();
+      case 'notif-bg': setNotif({ bg: !notifCfg().bg }); return render();
+      case 'notif-test': await testNotif(); return toast('En 5 segundos te llega un aviso de prueba');
       case 'ics-all': return addToCalendar({ all: true });
       case 'debt-new': ui.debtType = null; return openSheet(debtForm());
       case 'debt-edit': ui.debtType = null; return openSheet(debtForm(t.dataset.id));
@@ -2592,6 +2600,7 @@
     if (ui.imp && e.target.matches('[data-impheader]')) { ui.imp.header = +e.target.value; buildImportItems(); return impRedraw(); }
     if (ui.imp && e.target.matches('[data-impaccount]')) { ui.imp.account = e.target.value; return; }
     if (e.target.id === 'setName') { state.settings.name = e.target.value.trim(); save(); toast('Nombre guardado'); }
+    if (e.target.id === 'notifHour') { setNotif({ hour: +e.target.value }); render(); return toast('Hora del aviso actualizada'); }
     if (e.target.id === 'setCur') { state.settings.currency = e.target.value; save(); render(); toast('Moneda actualizada'); }
   });
 
@@ -2898,6 +2907,127 @@
   });
 
   // =====================================================================
+  // Recordatorios del sistema (fase 2)
+  // - Android: notificaciones locales programadas; llegan con la app cerrada y tras reiniciar el teléfono.
+  // - Mac / Windows: la app de escritorio las programa; puede quedarse junto al reloj al cerrar la ventana.
+  // - Navegador / iPhone: avisan mientras DOMI esté abierta o al abrirla; para la app cerrada, el calendario.
+  // Todo se calcula en el dispositivo: ningún servidor conoce tus pagos.
+  // =====================================================================
+  const NOTIF_HOURS = [7, 8, 9, 10, 12, 14, 18, 20];
+  const notifCfg = () => ({ on: false, hour: 9, before: true, same: false, amounts: true, bg: true, ...(state.settings.notif || {}) });
+  const setNotif = patch => { state.settings.notif = { ...notifCfg(), ...patch }; save(); scheduleNotifs(); };
+  const LN = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+  const notifWhere = isCapacitor ? 'android' : isElectron ? 'desktop' : platform === 'ios' ? 'ios-web' : 'web';
+  const numId = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (Math.abs(h) % 2000000000) + 1; };
+  const hh = h => `${h}:00 ${h < 12 ? 'a. m.' : 'p. m.'}`.replace(/^(\d+)/, n => String(n > 12 ? n - 12 : n));
+
+  // Qué avisar: pagos recurrentes, pagos de deudas y facturas de clientes por vencer
+  const reminderList = (pastHours = 0) => {
+    const c = notifCfg(); if (!c.on) return [];
+    const items = upcoming(45).map(x => ({ ...x }));
+    (state.receivables || []).filter(r => r.kind === 'client' && r.dueDate && recvPending(r) > 0.5).forEach(r => items.push({ date: r.dueDate, name: r.name, amount: recvPending(r), kind: 'client' }));
+    const now = Date.now(), out = [], offs = [...(c.before ? [1] : []), ...(c.same ? [0] : [])];
+    items.forEach(it => offs.forEach(off => {
+      const d = parseISO(it.date); d.setDate(d.getDate() - off); d.setHours(c.hour, 0, 0, 0);
+      if (d.getTime() <= now - pastHours * 3600e3) return;
+      const when = off ? 'Mañana' : 'Hoy', amt = c.amounts ? money(it.amount, { compact: true }) : '';
+      const title = it.kind === 'client' ? `${when} vence la factura de ${it.name}` : it.kind === 'debt' ? `${when} toca tu pago de ${it.name}` : `${when} pagas ${it.name}`;
+      const body = it.kind === 'client' ? `${amt ? amt + ' por cobrar. ' : ''}Mándale un recordatorio desde DOMI.`
+        : it.kind === 'debt' ? `${amt ? 'Pago sugerido ' + amt + '. ' : ''}Regístralo en DOMI cuando lo hagas.`
+        : `${amt ? amt + '. ' : ''}DOMI lo registra solo; ten listo el dinero.`;
+      out.push({ id: `${it.kind}:${it.name}:${it.date}:${off}`, at: d.getTime(), title, body });
+    }));
+    return out.sort((a, b) => a.at - b.at).slice(0, 60);
+  };
+
+  // Navegador: avisos mientras la página está abierta + los que tocaron hace poco
+  const NOTIF_SHOWN = 'domi.notif.shown';
+  let webTimers = [];
+  const webShow = async (title, body, tag) => {
+    try {
+      const reg = 'serviceWorker' in navigator && location.protocol.startsWith('http') ? await navigator.serviceWorker.getRegistration() : null;
+      if (reg) await reg.showNotification(title, { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' });
+      else new Notification(title, { body, tag, icon: 'icons/icon-192.png' });
+    } catch (e) { /* el navegador lo bloqueó */ }
+  };
+  const webNotifs = list => {
+    webTimers.forEach(clearTimeout); webTimers = [];
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    let shown = {}; try { shown = JSON.parse(localStorage.getItem(NOTIF_SHOWN)) || {}; } catch (e) { /* */ }
+    const mark = id => { shown[id] = Date.now(); try { localStorage.setItem(NOTIF_SHOWN, JSON.stringify(shown)); } catch (e) { /* */ } };
+    const now = Date.now();
+    list.forEach(r => {
+      if (shown[r.id]) return;
+      const wait = r.at - now;
+      if (wait <= 0) { webShow(r.title, r.body, r.id); mark(r.id); }
+      else if (wait < 2 ** 31 - 1) webTimers.push(setTimeout(() => { webShow(r.title, r.body, r.id); mark(r.id); }, wait));
+    });
+  };
+
+  let notifTimer = null;
+  const scheduleNotifs = () => { clearTimeout(notifTimer); notifTimer = setTimeout(applyNotifs, 1200); };
+  const applyNotifs = async () => {
+    const c = notifCfg();
+    try {
+      if (isCapacitor && LN()) {
+        const pend = await LN().getPending();
+        if (pend.notifications.length) await LN().cancel({ notifications: pend.notifications.map(n => ({ id: n.id })) });
+        const list = reminderList();
+        if (list.length) await LN().schedule({ notifications: list.map(r => ({ id: numId(r.id), title: r.title, body: r.body, schedule: { at: new Date(r.at), allowWhileIdle: true }, smallIcon: 'ic_stat_domi', iconColor: '#3BFF8A' })) });
+      } else if (isElectron && window.domiDesktop) window.domiDesktop.setReminders(reminderList(12), { background: c.on && c.bg });
+      else webNotifs(reminderList(12));
+    } catch (e) { console.warn('avisos', e); }
+  };
+  // Pedir permiso al sistema
+  const askNotifPermission = async () => {
+    if (isCapacitor && LN()) { const r = await LN().requestPermissions(); return r.display === 'granted'; }
+    if (isElectron) return true;
+    if (!('Notification' in window)) return false;
+    if (Notification.permission === 'granted') return true;
+    return (await Notification.requestPermission()) === 'granted';
+  };
+  const notifBlockedMsg = () => notifWhere === 'android' ? 'Android bloqueó los avisos. Actívalos en Ajustes del teléfono → Apps → DOMI → Notificaciones.'
+    : notifWhere === 'ios-web' ? 'Para recibir avisos en iPhone, primero instala DOMI: Safari → Compartir → Agregar a inicio.'
+    : 'El navegador bloqueó los avisos. Permítelos desde el candado junto a la dirección.';
+  const testNotif = async () => {
+    const t = 'Así se verán tus avisos', b = `Mañana pagas Renta${notifCfg().amounts ? ' · ' + money(9800, { compact: true }) : ''}. DOMI te avisa a las ${hh(notifCfg().hour)}`;
+    if (isCapacitor && LN()) return LN().schedule({ notifications: [{ id: 99, title: t, body: b, schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, smallIcon: 'ic_stat_domi', iconColor: '#3BFF8A' }] });
+    setTimeout(() => { if (isElectron && window.domiDesktop) window.domiDesktop.notify(t, b); else webShow(t, b, 'domi-prueba'); }, 5000);
+  };
+
+  const notifCard = () => {
+    const c = notifCfg(), next = c.on ? reminderList().slice(0, 3) : [];
+    const perm = notifWhere === 'android' || notifWhere === 'desktop' ? 'granted' : ('Notification' in window ? Notification.permission : 'unsupported');
+    const blocked = c.on && perm === 'denied';
+    const where = { android: 'Llegan aunque DOMI esté cerrada, también después de reiniciar el teléfono.', desktop: c.bg ? 'DOMI queda junto al reloj al cerrar la ventana y abre sola al iniciar sesión, para avisarte a tiempo.' : 'Avisan mientras DOMI esté abierta.', 'ios-web': 'En iPhone avisan cuando abres DOMI. Para que te avise aunque no la abras, agrega tus pagos al calendario.', web: 'Avisan mientras DOMI esté abierta en el navegador. Para avisos con la app cerrada, descarga la app de escritorio.' }[notifWhere];
+    const sw = (a, on, label) => `<button class="switch" role="switch" aria-checked="${!!on}" data-action="${a}" aria-label="${label}"></button>`;
+    return `<section class="card notif-card"><div class="card-head" style="margin-bottom:6px"><h2 class="h2">Recordatorios</h2>${c.on && !blocked ? '<span class="sync-state ok"><i></i>Activos</span>' : ''}</div>
+      <div class="set-list">
+        <div class="set-row"><div><div class="label">Avisarme de mis pagos</div><div class="hint">${blocked ? esc(notifBlockedMsg()) : 'Renta, servicios, tarjetas, préstamos y facturas de clientes'}</div></div>${sw('notif-toggle', c.on, 'Avisarme de mis pagos')}</div>
+        ${c.on ? `
+        <div class="set-row"><div><div class="label">Hora del aviso</div></div><select id="notifHour">${NOTIF_HOURS.map(h => `<option value="${h}" ${h === c.hour ? 'selected' : ''}>${hh(h)}</option>`).join('')}</select></div>
+        <div class="set-row"><div><div class="label">Un día antes</div></div>${sw('notif-before', c.before, 'Un día antes')}</div>
+        <div class="set-row"><div><div class="label">El mismo día</div></div>${sw('notif-same', c.same, 'El mismo día')}</div>
+        <div class="set-row"><div><div class="label">Mostrar montos</div><div class="hint">Apágalo si otras personas ven tu pantalla</div></div>${sw('notif-amounts', c.amounts, 'Mostrar montos')}</div>
+        ${notifWhere === 'desktop' ? `<div class="set-row"><div><div class="label">Seguir activo al cerrar</div><div class="hint">Junto al reloj; abre sola al iniciar sesión</div></div>${sw('notif-bg', c.bg, 'Seguir activo al cerrar')}</div>` : ''}` : ''}
+      </div>
+      ${c.on ? `<p class="inv-note" style="margin:10px 0 0">${esc(where)}</p>
+      ${next.length ? `<ul class="notif-next">${next.map(r => { const d = new Date(r.at); return `<li><span class="up-date"><b>${d.getDate()}</b>${MONTHS[d.getMonth()].slice(0, 3)}</span><span><b>${esc(r.title)}</b><small>${hh(d.getHours())}</small></span></li>`; }).join('')}</ul>` : '<p class="inv-note">Aún no hay pagos próximos. Activa «Se repite» en tus gastos fijos o agrega el día de pago a tus deudas.</p>'}
+      <div class="sync-acts"><button class="btn" data-action="notif-test">${icon('bell')}Probar aviso</button>${notifWhere === 'ios-web' ? `<button class="btn" data-action="rec-list">${icon('calendar')}Calendario</button>` : ''}</div>` : ''}
+    </section>`;
+  };
+  const toggleNotifs = async () => {
+    const c = notifCfg();
+    if (c.on) { setNotif({ on: false }); render(); return toast('Recordatorios desactivados'); }
+    if (notifWhere === 'ios-web' && !standalone) { toast(notifBlockedMsg()); return; }
+    let ok = false; try { ok = await askNotifPermission(); } catch (e) { ok = false; }
+    if (!ok) { render(); return toast(notifBlockedMsg()); }
+    setNotif({ on: true }); render();
+    const n = reminderList().length;
+    toast(n ? `Listo. Te avisaremos de ${n} ${n === 1 ? 'pago' : 'pagos'} próximos.` : 'Listo. Te avisaremos de tus próximos pagos.');
+  };
+
+  // =====================================================================
   // Sincronización entre dispositivos (Supabase) con cifrado de extremo a extremo
   // - De una sola contraseña se derivan DOS secretos con PBKDF2:
   //     · "secreto de acceso" (sal = correo) → es lo que recibe Supabase como contraseña
@@ -3058,6 +3188,7 @@
   };
 
   afterSave = () => {
+    scheduleNotifs();
     if (hsync.homeId && (!state.household || state.household.homeId !== hsync.homeId)) homeDisconnect();
     if (sync && !applyingRemote) { schedulePush(); scheduleHomePush(); }
   };
@@ -3399,6 +3530,7 @@
   runRecurring();
   route();
   resumeSync();
+  applyNotifs();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     if (!isNative) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
