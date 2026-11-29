@@ -23,13 +23,13 @@ async function mount(container, opts = {}) {
   renderer.setSize(W(), H());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.1;
   renderer.setClearColor(0x000000, 0);
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.9;
+  scene.environmentIntensity = 0.6;
 
   // Luces DOMI: verde fósforo arriba a la derecha (como la luz de la portada), azul eléctrico abajo
   const green = new THREE.PointLight(0x3bff8a, 18, 12); green.position.set(2.6, 2.4, 1.2); scene.add(green);
@@ -45,20 +45,28 @@ async function mount(container, opts = {}) {
 
   // Materiales
   const glass = new THREE.MeshPhysicalMaterial({
-    color: 0x8fb8ff, transmission: 1, thickness: 1.1, roughness: 0.03, ior: 1.42,
-    iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [120, 700],
-    clearcoat: 1, clearcoatRoughness: 0.03, attenuationColor: new THREE.Color(0x3d6bff), attenuationDistance: 2.2,
-    specularIntensity: 1, envMapIntensity: 1.4, transparent: true
+    color: 0x3358c8, transmission: 0.9, thickness: 0.5, roughness: 0.03, ior: 1.3, opacity: 0.55,
+    iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 900],
+    clearcoat: 1, clearcoatRoughness: 0.02, attenuationColor: new THREE.Color(0x1d3fc4), attenuationDistance: 1.4,
+    specularIntensity: 0.8, envMapIntensity: 0.7, transparent: true, depthWrite: false
   });
   // Aros y antenas: cristal sin transmisión para que se vean también dentro del cuerpo de vidrio
   const rimGlass = new THREE.MeshPhysicalMaterial({ color: 0x9fe6ff, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.4, iridescenceThicknessRange: [150, 650], transparent: true, opacity: 0.32, emissive: 0x2a6bff, emissiveIntensity: 0.5, envMapIntensity: 1.8, depthWrite: false });
   const fresnelMat = (power, strength, opacity) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
-    uniforms: { cA: { value: new THREE.Color(0x3bff8a) }, cB: { value: new THREE.Color(0x3d6bff) }, cC: { value: new THREE.Color(0x7fe8ff) }, p: { value: power }, k: { value: strength }, o: { value: opacity } },
-    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }',
-    fragmentShader: 'uniform vec3 cA; uniform vec3 cB; uniform vec3 cC; uniform float p; uniform float k; uniform float o; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ float f = pow(1.0 - max(dot(normalize(vN), normalize(vV)), 0.0), p); float h = clamp(0.5 + 0.5*normalize(vN).x - 0.3*normalize(vN).y, 0.0, 1.0); vec3 col = mix(cA, cB, h); col = mix(col, cC, smoothstep(0.35, 0.0, abs(normalize(vN).y + 0.15))*0.35); gl_FragColor = vec4(col*(f*k + o), 1.0); }'
-  });
-  const core = new THREE.MeshPhysicalMaterial({ color: 0x040a24, roughness: 0.3, metalness: 0.2, emissive: 0x0a1650, emissiveIntensity: 0.35, transparent: true, opacity: 0.7 });
+    uniforms: { p: { value: power }, k: { value: strength }, o: { value: opacity } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }',
+    fragmentShader: `uniform float p; uniform float k; uniform float o; varying vec3 vN; varying vec3 vV;
+      vec3 rainbow(float t){ t = fract(t);
+        vec3 g = vec3(0.23,1.0,0.54), c = vec3(0.30,0.90,1.0), b = vec3(0.24,0.42,1.0), v = vec3(0.62,0.40,1.0);
+        return t < 0.25 ? mix(g,c,t*4.0) : t < 0.5 ? mix(c,b,(t-0.25)*4.0) : t < 0.75 ? mix(b,v,(t-0.5)*4.0) : mix(v,g,(t-0.75)*4.0); }
+      void main(){ vec3 n = normalize(vN); float d = max(dot(n, normalize(vV)), 0.0); float f = pow(1.0 - d, p);
+        float h = 0.08 - n.x*0.22 - n.y*0.18 + f*0.35;
+        vec3 col = rainbow(h);
+        float spec = smoothstep(0.88, 1.0, dot(n, normalize(vec3(-0.45,0.55,0.7)))) * 0.9 + smoothstep(0.93, 1.0, dot(n, normalize(vec3(0.6,0.35,0.72)))) * 0.6;
+        gl_FragColor = vec4(col*(f*k + o) + vec3(spec), 1.0); }`
+  });;
+  const core = new THREE.MeshPhysicalMaterial({ color: 0x030820, roughness: 0.3, metalness: 0.1, emissive: 0x081448, emissiveIntensity: 0.5, transparent: true, opacity: 0.45 });
   const eyeWhite = new THREE.MeshPhysicalMaterial({ color: 0xf6f8ff, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05 });
   const pupilMat = new THREE.MeshPhysicalMaterial({ color: 0x020306, roughness: 0.1, clearcoat: 1 });
   const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -75,10 +83,10 @@ async function mount(container, opts = {}) {
   const root = new THREE.Group(); scene.add(root);
   const body = prep(pick('Main translucent glass body'), glass);
   const inner = prep(pick('Blue inner core'), core);
-  const halo = new THREE.Mesh(body.geometry, fresnelMat(2.4, 1.6, 0.02)); halo.scale.setScalar(1.005); halo.renderOrder = 4;
+  const halo = new THREE.Mesh(body.geometry, fresnelMat(2.8, 2.6, 0.0)); halo.scale.setScalar(1.004); halo.renderOrder = 4;
   root.add(inner, body, halo);
   // Lentes: en el modelo quedan medio hundidos en la cabeza; se adelantan para que se vean completos
-  ['Glasses bridge', 'Left transparent spectacle rim', 'Right transparent spectacle rim'].forEach(n => { const m = prep(pick(n), rimGlass); m.geometry.translate(0, 0, 0.24); m.renderOrder = 3; root.add(m); const gl = new THREE.Mesh(m.geometry, fresnelMat(1.6, 1.3, 0.12)); gl.renderOrder = 4; root.add(gl); });
+  ['Glasses bridge', 'Left transparent spectacle rim', 'Right transparent spectacle rim'].forEach(n => { const m = prep(pick(n), rimGlass); m.geometry.translate(0, 0, 0.24); m.renderOrder = 3; root.add(m); const gl = new THREE.Mesh(m.geometry, fresnelMat(2.6, 1.7, 0.02)); gl.renderOrder = 4; root.add(gl); });
 
   const eyes = ['Left', 'Right'].map(side => {
     const white = prep(pick(`${side} white eyeball`), eyeWhite);
@@ -86,7 +94,7 @@ async function mount(container, opts = {}) {
     const grp = pivot(white, c);
     const pupil = prep(pick(`${side} black pupil`), pupilMat), glint = prep(pick(`${side} eye catchlight`), catchMat);
     pupil.geometry.translate(-c.x, -c.y, -c.z); glint.geometry.translate(-c.x, -c.y, -c.z);
-    const look = new THREE.Group(); look.add(pupil, glint); grp.add(look);
+    const look = new THREE.Group(); look.add(pupil, glint); look.scale.set(1.22, 1.22, 1); grp.add(look);
     root.add(grp);
     return { grp, look };
   });
@@ -119,7 +127,7 @@ async function mount(container, opts = {}) {
     const curve = new THREE.CatmullRomCurve3(pts);
     const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.052, 18, false), antGlass);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 16), antGlass); tip.position.copy(pts[pts.length - 1]);
-    const sGl = new THREE.Mesh(stem.geometry, fresnelMat(1.5, 1.5, 0.14)), tGl = new THREE.Mesh(tip.geometry, fresnelMat(1.5, 1.5, 0.14)); tGl.position.copy(tip.position); sGl.renderOrder = tGl.renderOrder = 4;
+    const sGl = new THREE.Mesh(stem.geometry, fresnelMat(2.0, 2.2, 0.04)), tGl = new THREE.Mesh(tip.geometry, fresnelMat(2.0, 2.2, 0.04)); tGl.position.copy(tip.position); sGl.renderOrder = tGl.renderOrder = 4;
     const g = new THREE.Group(); g.position.copy(base); g.add(stem, tip, sGl, tGl); g.renderOrder = 3; root.add(g);
     return { g, phase: i * 1.7 };
   });
@@ -141,7 +149,7 @@ async function mount(container, opts = {}) {
   // Centrar el modelo en cuadro
   const box = new THREE.Box3().setFromObject(root), mid = box.getCenter(new THREE.Vector3());
   root.children.forEach(o => o.position.sub(mid));
-  const holder = new THREE.Group(); root.scale.set(1.12, 0.96, 1); holder.add(root); scene.add(holder);
+  const holder = new THREE.Group(); root.scale.set(1.2, 0.95, 1); holder.add(root); scene.add(holder);
 
   container.appendChild(renderer.domElement);
   renderer.domElement.style.cssText = 'display:block;width:100%;height:auto;touch-action:manipulation';

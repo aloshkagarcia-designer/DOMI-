@@ -3545,6 +3545,7 @@
     try { if (!document.createElement('canvas').getContext('webgl2')) return status('3D no disponible: este navegador no tiene WebGL2'); }
     catch (e) { return status('3D no disponible: ' + e.message); }
     const box = document.createElement('div'); box.className = 'ant-3d';
+    el.classList.add('wants-3d');   // el 3D es la hormiga: la imagen no se muestra
     try {
       status('3D: cargando modelo…');
       await loadScript('vendor/hormiga-glb.js'); await loadScript('vendor/ant3d.js');
@@ -3557,6 +3558,7 @@
     } catch (e) {
       console.warn('Hormiga 3D no disponible:', e.message);
       status('3D no disponible: ' + e.message);
+      el.classList.remove('wants-3d');   // respaldo: la imagen de cristal
       if (box.parentNode) box.parentNode.removeChild(box);
     }
   };
