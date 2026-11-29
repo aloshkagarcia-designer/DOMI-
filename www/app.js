@@ -3528,6 +3528,26 @@
   };
 
 
+  // ---------- Hormiga de cristal en 3D ----------
+  // La imagen aparece al instante; si el equipo soporta WebGL2 se cambia por el modelo 3D animado
+  // (parpadea, mueve antenas, sigue el cursor). Sin WebGL o con «Reducir movimiento», se queda la imagen.
+  const loadScript = src => new Promise((res, rej) => {
+    if ([...document.scripts].some(x => x.getAttribute('src') === src)) return res();
+    const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('No se pudo cargar ' + src));
+    document.head.appendChild(sc);
+  });
+  const antUpgrade3D = async el => {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try { if (!document.createElement('canvas').getContext('webgl2')) return; } catch (e) { return; }
+    const box = document.createElement('div'); box.className = 'ant-3d';
+    try {
+      await loadScript('vendor/hormiga-glb.js'); await loadScript('vendor/ant3d.js');
+      if (!el.isConnected || !window.DOMI3D) return;
+      el.prepend(box);
+      await window.DOMI3D.mount(box, { stage: el.closest('.onb-cover') || el });
+      if (el.isConnected) el.classList.add('is-3d');
+    } catch (e) { console.warn('Hormiga 3D no disponible:', e.message); if (box.parentNode) box.parentNode.removeChild(box); }
+  };
   // ---------- Hormiga de cristal (portada) ----------
   // Render 3D con fondo negro (se funde con «screen»). Flota sola, se inclina hacia el dedo o el cursor y gira al tocarla.
   const antMotion = el => {
@@ -3595,7 +3615,8 @@
     let el = $('#onb');
     if (!el) { el = document.createElement('div'); el.id = 'onb'; el.className = 'onb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Bienvenida a DOMI'); document.body.appendChild(el); }
     el.innerHTML = onbHtml(); el.scrollTop = 0;
-    const antEl = $('#onbAnt'); if (antEl) antMotion(antEl);
+    const antEl = $('#onbAnt');
+    if (antEl) { antMotion(antEl); antUpgrade3D(antEl); }
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
   const showOnb = () => { ui.onb = { step: 1, name: '', currency: guessCurrency(), picks: ['gastos'], notify: true }; drawOnb(); };
