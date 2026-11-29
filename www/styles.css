@@ -1134,3 +1134,5 @@ dialog.sheet:focus, dialog.sheet:focus-visible, .sheet-inner:focus { outline: no
 .onb .toggle-row { margin-top: 16px; }
 .onb-later { margin: 20px auto 0; padding: 8px 12px; font-size: 14px; font-weight: 600; color: #9a9a9e; }
 [data-theme="light"] .onb { background: #050505; }
+.onb-ant { width: 148px; margin-top: 18px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+@media (min-height: 760px) { .onb-ant { width: 172px; margin-top: 34px; } }

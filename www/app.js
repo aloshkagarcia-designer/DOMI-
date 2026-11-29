@@ -3528,6 +3528,99 @@
   };
 
 
+  // ---------- Logo animado (hormiga) ----------
+  // Cabeza 3D con antenas, lentes y parpadeo. Sigue al cursor; al tocarla da una vuelta.
+  // Colores DOMI: tinta = cuerpo, eye = ojos y marca, shadow = sombra, glint = brillo de la pupila.
+  const mountAnt = (el, o) => {
+    o = Object.assign({ ink: '#111110', eye: '#F6EDDD', mode: 'anim', offset: 0, interactive: true, target: el }, o || {});
+    o.shadow = o.shadow || o.ink; o.glint = o.glint || o.eye;
+    const NS = 'http://www.w3.org/2000/svg', L = 9.6, TAU = Math.PI * 2;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '-100 -150 200 262');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'DOMI');
+    svg.style.cssText = 'display:block;width:100%;height:auto;overflow:visible';
+    const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+    const shadow = mk('ellipse', { cx: 0, cy: 100, rx: 40, ry: 6, fill: o.shadow });
+    const g = mk('g', {});
+    const ants = [0, 1].map(() => ({ p: mk('path', { fill: 'none', stroke: o.ink, 'stroke-width': 5.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g) }));
+    mk('path', { d: 'M0 -62 C44 -62 66 -36 66 -4 C66 30 52 56 0 58 C-52 56 -66 30 -66 -4 C-66 -36 -44 -62 0 -62Z', fill: o.ink }, g);
+    const mark = mk('path', { fill: o.eye }, g);
+    const lenses = [0, 1].map(() => mk('ellipse', { fill: o.ink, stroke: o.eye, 'stroke-width': 5 }, g));
+    const eyes = [0, 1].map(() => [mk('ellipse', { fill: o.eye }, g), mk('ellipse', { fill: o.ink }, g), mk('circle', { r: 3, fill: o.glint }, g)]);
+    const bridge = mk('path', { fill: 'none', stroke: o.eye, 'stroke-width': 5, 'stroke-linecap': 'round' }, g);
+    const ANT = [[7, -59, 16], [10, -100, 6], [34, -116, 4]];
+    const zs = (x, y) => { const r = y < -4 ? 66 * Math.sqrt(Math.max(0, 1 - Math.pow((y + 4) / 58, 2))) : 66 - Math.pow((y + 4) / 62, 2) * 16; return 0.9 * Math.sqrt(Math.max(0, r * r - x * x)); };
+    const EYE = [[-33, 2], [33, 2]], LR = 28;
+    const MARK = [[-12, -60], [0, -67], [12, -60], [10, -43], [0, -36], [-10, -43], [-12, -60]];
+    const K = (...a) => a;
+    const T = {
+      yaw: K([0, 0], [1.1, 0], [1.6, .6], [2.3, .6], [2.8, -.65], [3.6, -.65], [4.1, 0], [5.9, 0], [7.0, TAU], [8.3, TAU], [8.8, TAU + .4], [9.2, TAU + .4], [9.6, TAU]),
+      pitch: K([0, 0], [2.8, 0], [3.1, -.18], [3.6, -.18], [4.1, .08], [4.6, 0], [9.6, 0]),
+      roll: K([0, 0], [1.1, 0], [1.6, 6], [2.3, 6], [2.8, -5], [3.6, -5], [4.1, 0], [9.6, 0]),
+      lift: K([0, 0], [2.8, 0], [3.1, 5], [3.6, 5], [4.0, -16], [4.5, 0], [9.6, 0]),
+      sq: K([0, 1], [3.55, 1], [3.7, .92], [3.85, 1.04], [4.4, 1], [4.5, .93], [4.75, 1], [6.8, 1], [7.0, .95], [7.2, 1], [9.6, 1]),
+      blink: K([0, 1], [5.0, 1], [5.07, .1], [5.15, 1], [7.4, 1], [7.46, .1], [7.52, 1], [7.6, .1], [7.68, 1], [9.6, 1]),
+      gx: K([0, 0], [.4, .6], [.9, .6], [1.1, 0], [4.7, 0], [4.9, -.4], [5.7, -.4], [5.9, 0], [9.6, 0]),
+      gy: K([0, 0], [.4, -.7], [.9, -.7], [1.1, 0], [4.7, 0], [4.9, -.6], [5.7, -.6], [5.9, 0], [9.6, 0])
+    };
+    const ev = (k, t) => { const a = T[k]; for (let i = 1; i < a.length; i++) { if (t <= a[i][0]) { let u = (t - a[i - 1][0]) / (a[i][0] - a[i - 1][0]); u = u * u * (3 - 2 * u); return a[i - 1][1] + (a[i][1] - a[i - 1][1]) * u; } } return a[a.length - 1][1]; };
+    const rot = (p, y, pi) => { const x = p[0] * Math.cos(y) + p[2] * Math.sin(y), z = -p[0] * Math.sin(y) + p[2] * Math.cos(y); return [x, p[1] * Math.cos(pi) - z * Math.sin(pi), p[1] * Math.sin(pi) + z * Math.cos(pi)]; };
+    let mode = o.mode, w = 0, spinAt = -9, raf = 0;
+    const ptr = { on: false, x: 0, y: 0 }, start = performance.now() - o.offset * 1000;
+    const draw = now => {
+      let t = ((now - start) / 1000) % L; const live = mode === 'anim';
+      if (!live) t = 0;
+      let yaw = ev('yaw', t), pitch = ev('pitch', t), roll = ev('roll', t), lift = ev('lift', t), sq = ev('sq', t);
+      const bl = ev('blink', t);
+      if (live) lift += Math.sin((now - start) / 1000 * TAU / 2.4) * 3;
+      yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      w += ((ptr.on && live ? 1 : 0) - w) * 0.08;
+      yaw += (ptr.x * .75 - yaw) * w; pitch += (-ptr.y * .35 - pitch) * w; roll *= 1 - w;
+      const s = (now - spinAt) / 900;
+      if (live && s >= 0 && s < 1) { const e = s * s * (3 - 2 * s); yaw += TAU * e; lift -= 26 * Math.sin(Math.PI * s); sq *= 1 + .06 * Math.sin(TAU * s); }
+      g.setAttribute('transform', `translate(0 ${lift.toFixed(2)}) rotate(${roll.toFixed(2)}) translate(0 64) scale(${(2 - sq).toFixed(3)} ${sq.toFixed(3)}) translate(0 -64)`);
+      const P = p => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+      ants.forEach((a, i) => {
+        const m = i ? 1 : -1, sw = live ? Math.sin(now / 1000 * 2.6 + i * 1.7) * 3 : 0;
+        const pts = ANT.map((p, j) => rot([(p[0] + (j === 2 ? sw : 0)) * m, p[1], p[2]], yaw, pitch));
+        a.p.setAttribute('d', 'M' + P(pts[0]) + ' Q' + P(pts[1]) + ' ' + P(pts[2]));
+      });
+      const gx = Math.max(-1, Math.min(1, Math.sin(yaw) * 1.4 + ev('gx', t) * (1 - w) + ptr.x * w * .6)),
+        gy = Math.max(-1, Math.min(1, -Math.sin(pitch) * 2 + ev('gy', t) * (1 - w) + ptr.y * w * .6));
+      const edge = [];
+      eyes.forEach((e, i) => {
+        const x = EYE[i][0], y = EYE[i][1], z = zs(x, y), p = rot([x, y, z], yaw, pitch);
+        const f = p[2] / z, fx = Math.max(.15, f);
+        e[0].style.display = f > .08 ? '' : 'none'; e[0].setAttribute('cx', p[0].toFixed(1)); e[0].setAttribute('cy', p[1].toFixed(1));
+        e[0].setAttribute('rx', (18 * fx).toFixed(2)); e[0].setAttribute('ry', (22 * bl).toFixed(2));
+        const Ln = lenses[i]; Ln.style.display = f > .05 ? '' : 'none'; Ln.setAttribute('cx', p[0].toFixed(1)); Ln.setAttribute('cy', p[1].toFixed(1));
+        Ln.setAttribute('rx', (LR * fx).toFixed(2)); Ln.setAttribute('ry', LR); edge[i] = [p[0] + (i ? -1 : 1) * LR * fx, p[1], f];
+        const px = p[0] + gx * 8 * fx, py = p[1] + gy * 10, show = bl > .5 && f > .25 ? '' : 'none';
+        e[1].style.display = show; e[1].setAttribute('cx', px.toFixed(1)); e[1].setAttribute('cy', py.toFixed(1));
+        e[1].setAttribute('rx', (10 * fx).toFixed(2)); e[1].setAttribute('ry', '10');
+        e[2].style.display = show; e[2].setAttribute('cx', (px + 3.5 * fx).toFixed(1)); e[2].setAttribute('cy', (py - 3.5).toFixed(1));
+      });
+      bridge.style.display = edge[0][2] > .05 && edge[1][2] > .05 ? '' : 'none';
+      bridge.setAttribute('d', 'M' + P(edge[0]) + ' Q' + P([(edge[0][0] + edge[1][0]) / 2, (edge[0][1] + edge[1][1]) / 2 - 9]) + ' ' + P(edge[1]));
+      const mp = MARK.map(q => rot([q[0], q[1], zs(q[0], q[1])], yaw, pitch));
+      mark.style.display = mp[4][2] > 0 ? '' : 'none';
+      mark.setAttribute('d', 'M' + P(mp[0]) + ' Q' + P(mp[1]) + ' ' + P(mp[2]) + ' Q' + P(mp[3]) + ' ' + P(mp[4]) + ' Q' + P(mp[5]) + ' ' + P(mp[6]) + 'Z');
+      const k = Math.max(.6, 1 + lift * .014);
+      shadow.setAttribute('rx', (40 * k).toFixed(1)); shadow.setAttribute('opacity', (Math.min(1, k) * (o.shadowOpacity ?? 1)).toFixed(3));
+      // Se detiene sola si el logo ya no está en pantalla
+      if (live && svg.isConnected) raf = requestAnimationFrame(draw);
+    };
+    el.innerHTML = ''; el.appendChild(svg);
+    if (o.interactive) {
+      o.target.addEventListener('pointermove', ev2 => { const r = o.target.getBoundingClientRect(); ptr.x = Math.max(-1, Math.min(1, (ev2.clientX - r.left) / r.width * 2 - 1)); ptr.y = Math.max(-1, Math.min(1, (ev2.clientY - r.top) / r.height * 2 - 1)); ptr.on = ev2.pointerType === 'mouse'; });
+      o.target.addEventListener('pointerleave', () => { ptr.on = false; });
+      o.target.addEventListener('click', () => { spinAt = performance.now(); if (mode !== 'anim') setMode('anim'); });
+    }
+    const setMode = m => { mode = m; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); };
+    setMode(mode);
+    return { setMode, spin: () => { spinAt = performance.now(); }, stop: () => { mode = 'static'; cancelAnimationFrame(raf); } };
+  };
+
   // =====================================================================
   // Bienvenida: solo la primera vez. Cuatro pasos, todos se pueden omitir.
   // =====================================================================
@@ -3547,11 +3640,10 @@
     let hadSync = false; try { hadSync = !!localStorage.getItem('domi.sync.v1'); } catch (e) { /* */ }
     if (state.tx.length || state.goals.length || state.settings.name || hadSync) { state.settings.onboarded = true; try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* */ } }
   }
-  const onbMark = '<svg class="onb-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor" opacity=".08"/><path d="M10.5 8.5h4.75a7.5 7.5 0 0 1 0 15H10.5z" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" fill="none"/><circle cx="16.5" cy="16" r="2.4" fill="#3bff8a"/></svg>';
   const onbHtml = () => {
     const o = ui.onb, dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
     const skip = '<button type="button" class="onb-skip" data-onb="skip">Omitir</button>';
-    if (o.step === 1) return `<div class="onb-body onb-cover">${onbMark}<div class="grow"></div>
+    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-ant" id="onbAnt" title="Tócala"></div><div class="grow"></div>
       <h1 class="onb-big">Tu dinero.<br><span>Bajo tu</span><br>dominio<i>.</i></h1>
       <p class="onb-lede">Gastos, deudas, ahorro, tu negocio y la casa, en un solo lugar. Sin anuncios.</p>
       <div class="onb-cta"><button type="button" class="btn green" data-onb="next">Empezar</button><button type="button" class="btn" data-onb="login">Ya tengo cuenta</button></div>
@@ -3584,6 +3676,11 @@
     let el = $('#onb');
     if (!el) { el = document.createElement('div'); el.id = 'onb'; el.className = 'onb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Bienvenida a DOMI'); document.body.appendChild(el); }
     el.innerHTML = onbHtml(); el.scrollTop = 0;
+    const antEl = $('#onbAnt');
+    if (antEl) {
+      const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      mountAnt(antEl, { ink: '#F5F5F2', eye: '#050505', glint: '#3BFF8A', shadow: '#3D6BFF', shadowOpacity: .55, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
+    }
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
   const showOnb = () => { ui.onb = { step: 1, name: '', currency: guessCurrency(), picks: ['gastos'], notify: true }; drawOnb(); };
