@@ -3598,7 +3598,6 @@
       if (performance.now() - downAt > 600) return;
       haptic();
       if (el.classList.contains('is-3d')) return;   // el 3D gira por su cuenta
-      el.classList.remove('spin'); void el.offsetWidth; el.classList.add('spin');
     });
     el.addEventListener('animationend', e => { if (e.animationName === 'antSpin') el.classList.remove('spin'); });
   };

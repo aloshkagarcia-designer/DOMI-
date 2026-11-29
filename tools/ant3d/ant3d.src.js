@@ -90,12 +90,17 @@ async function mount(container, opts = {}) {
   // Lentes: más grandes, como en el render, y apenas adelantados para que se vean completos
   ['Glasses bridge', 'Left transparent spectacle rim', 'Right transparent spectacle rim'].forEach(n => { const m = prep(pick(n), rimGlass); { m.geometry.computeBoundingBox(); const c = m.geometry.boundingBox.getCenter(new THREE.Vector3()); m.geometry.translate(-c.x, -c.y, -c.z); m.geometry.scale(n.startsWith('Glasses') ? 1 : 1.06, 1.1, 1); m.geometry.translate(c.x * (n.startsWith('Glasses') ? 1 : 1.04), c.y, c.z); } m.geometry.translate(0, 0, 0.14); m.renderOrder = 3; root.add(m); const gl = new THREE.Mesh(m.geometry, fresnelMat(2.6, 1.7, 0.02)); gl.renderOrder = 4; root.add(gl); });
 
-  const eyes = ['Left', 'Right'].map(side => {
+  // Párpado: cristal azul oscuro, brillante, como el interior de la cabeza
+  const lidMat = new THREE.MeshPhysicalMaterial({ color: 0x07102e, roughness: 0.18, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.06, emissive: 0x060d30, emissiveIntensity: 0.3 });
+  const eyes = ['Left', 'Right'].map((side, si) => {
     const white = prep(pick(`${side} white eyeball`), eyeWhite);
     const c = center(white);
     const grp = pivot(white, c); white.geometry.scale(1.08, 1.12, 1.1); grp.position.x *= 1.04; grp.position.z += 0.06;
     const pupil = prep(pick(`${side} black pupil`), pupilMat), glint = prep(pick(`${side} eye catchlight`), catchMat);
     pupil.geometry.translate(-c.x, -c.y, -c.z); glint.geometry.translate(-c.x, -c.y, -c.z); pupil.geometry.scale(1.0, 1.04, 1.1); glint.geometry.scale(1.0, 1.04, 1.1);
+    white.geometry.computeBoundingSphere(); const er = white.geometry.boundingSphere.radius;
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(er * 1.03, 40, 20, 0, Math.PI * 2, 0, 0.6), lidMat);
+    lid.rotation.set(0.55, 0, si ? -0.22 : 0.22, 'ZXY');   // la orilla exterior baja: expresión amable lid.renderOrder = 2; grp.add(lid);
     const look = new THREE.Group(); look.add(pupil, glint); look.scale.set(1.12, 1.16, 1); grp.add(look);
     root.add(grp);
     return { grp, look };
@@ -183,7 +188,7 @@ async function mount(container, opts = {}) {
   // Toque: pointerup responde al dedo aunque el navegador no genere «click»
   let downAt = 0;
   const onDown = () => { downAt = performance.now(); };
-  const onUp = () => { if (performance.now() - downAt < 600) onClick(); };
+  const onUp = () => {};   // sin giro al tocar
   stage.addEventListener('pointermove', onMove); stage.addEventListener('pointerleave', onLeave);
   container.addEventListener('pointerdown', onDown); container.addEventListener('pointerup', onUp);
   const onResize = () => { renderer.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
@@ -198,22 +203,24 @@ async function mount(container, opts = {}) {
     const live = true;
     // Mirada y giro siguen al cursor; sin cursor, un vaivén lento
     const src = ptr.on ? ptr : tilt.on ? tilt : null;
-    const tx = src ? src.x : Math.sin(t * 0.55) * 0.45, ty = src ? src.y : Math.sin(t * 0.37) * 0.15;
+    const tx = src ? src.x * 0.6 : Math.sin(t * 0.55) * 0.35 + Math.sin(t * 1.3) * 0.08, ty = src ? src.y * 0.5 : Math.sin(t * 0.37) * 0.12;
     gx += (tx - gx) * 0.08; gy += (ty - gy) * 0.08;
-    yaw += ((src ? src.x * 0.42 : Math.sin(t * 0.5) * 0.28) - yaw) * 0.08;
+    yaw += ((src ? src.x * 0.42 : Math.sin(t * 0.5) * 0.4 + Math.sin(t * 0.21) * 0.12) - yaw) * 0.08;
     pitch += ((src ? Math.max(-0.18, Math.min(0.14, src.y * 0.22)) : 0) - pitch) * 0.08;
     let spin = 0, hop = 0; const s = (t - spinAt) / 0.9;
     if (s >= 0 && s < 1) { spin = Math.PI * 2 * ease(s); hop = Math.sin(Math.PI * s) * 0.35; }
-    holder.rotation.set(pitch, yaw + spin, live ? Math.sin(t * 1.2) * 0.03 : 0);
-    holder.position.y = (reduced ? 0 : Math.sin(t * 1.85) * 0.07) + hop;
+    const bounce = Math.max(0, Math.sin(t * 0.9)) ** 12 * 0.18;   // saltito alegre cada ~7 s
+    holder.rotation.set(pitch + (reduced ? 0 : Math.sin(t * 0.8) * 0.05), yaw + spin, reduced ? 0 : Math.sin(t * 1.1) * 0.08);
+    holder.position.y = (reduced ? 0 : Math.sin(t * 1.6) * 0.12 + bounce) + hop;
+    holder.scale.set(1 + bounce * 0.15, 1 - bounce * 0.1, 1);
     // Pupilas
-    eyes.forEach(e => { e.look.position.set(gx * 0.07, -gy * 0.06, 0); });
+    eyes.forEach(e => { e.look.position.set(gx * 0.045, -gy * 0.035 - 0.012, 0); });
     // Parpadeo (a veces doble)
     if (live && t > blinkAt) { blinkStart = t; blinkAt = t + (Math.random() < 0.25 ? 0.3 : 2.6 + Math.random() * 3.2); }
     const bu = (t - blinkStart) / 0.17, bl = live && bu >= 0 && bu < 1 ? Math.sin(Math.PI * bu) : 0;
     eyes.forEach(e => { e.grp.scale.set(1, 1 - 0.9 * bl, 1); });
     // Antenas
-    antennas.forEach(a => { a.g.rotation.z = live ? Math.sin(t * 2.4 + a.phase) * 0.1 : 0; a.g.rotation.x = live ? Math.sin(t * 1.7 + a.phase) * 0.06 : 0; });
+    antennas.forEach(a => { a.g.rotation.z = live ? Math.sin(t * 2.4 + a.phase) * 0.16 + bounce * 0.6 * (a.phase ? -1 : 1) : 0; a.g.rotation.x = live ? Math.sin(t * 1.7 + a.phase) * 0.1 : 0; });
     renderer.render(scene, camera);
     if (live || (s >= 0 && s < 1)) raf = requestAnimationFrame(frame);
   };
