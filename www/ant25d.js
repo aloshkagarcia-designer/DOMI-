@@ -4,22 +4,26 @@
 //    se desplazan más que el borde de la cabeza. Sin WebGL se queda la versión CSS.
 (() => {
   'use strict';
-  const W = 527, H = 617, LOOP = 12;
+  const W = 527, H = 617, LOOP = 10.8;
   const EYES = [{ x: 147, px: 151 }, { x: 374.5, px: 373 }], EY = 412, RX = 68, RY = 75.5, PR = 39.5;
 
   // ---------- Guion (segundos): [tiempo, valor] ----------
+  // Mira arriba → izquierda y derecha → se agacha y brinca → curiosea → sorpresa → doble parpadeo → sonríe → se balancea
   const TRACKS = {
-    yaw: [[0, 0], [1.4, 0], [2.3, -.31], [3.3, -.31], [4.3, .31], [5.3, .31], [6, .1], [6.5, .1], [7.2, 0], [9.4, 0], [10, .16], [10.7, -.16], [11.4, 0]],
-    pitch: [[0, 0], [5.4, 0], [6, .26], [6.5, .26], [7.2, 0], [7.9, 0], [8.3, .12], [8.8, .1], [9.3, 0], [9.9, -.1], [11, -.06], [11.6, 0]],
-    roll: [[0, 0], [1.4, 0], [2.3, -.07], [3.3, -.07], [4.3, .07], [5.3, .07], [6, -.14], [6.5, -.14], [7.2, 0], [9.4, 0], [10, .11], [10.8, -.1], [11.5, 0]],
-    gx: [[0, 0], [1.4, 0], [1.9, -1], [3.3, -1], [3.9, 1], [5.3, 1], [5.8, .4], [6.5, .4], [7, 0]],
-    gy: [[0, 0], [1.4, 0], [1.9, .12], [5.3, .12], [5.8, -1], [6.5, -1], [7, 0]],
-    zoom: [[0, 1], [7.8, 1], [8.2, 1.06], [8.8, 1.04], [9.4, 1]],
-    wide: [[0, 1], [7.8, 1], [8.15, 1.07], [8.8, 1.07], [9.2, 1]],
-    happy: [[0, 0], [9.2, 0], [9.7, 1], [10.9, 1], [11.4, 0]],
-    oh: [[0, 0], [7.9, 0], [8.1, 1], [8.8, 1], [9.1, 0]]
+    yaw: [[0, 0], [1.1, 0], [1.6, .3], [2.3, .3], [2.8, -.31], [3.6, -.31], [4.1, 0], [8.9, 0], [9.4, .16], [10.1, -.16], [10.6, 0]],
+    pitch: [[0, 0], [2.8, 0], [3.1, -.18], [3.6, -.18], [4.1, .08], [4.6, 0], [4.9, .2], [5.7, .2], [5.9, 0], [6.1, 0], [6.4, .12], [7, .1], [7.3, 0], [8, -.1], [8.8, -.06], [9.2, 0]],
+    roll: [[0, 0], [1.1, 0], [1.6, .105], [2.3, .105], [2.8, -.087], [3.6, -.087], [4.1, 0], [4.7, 0], [4.9, -.12], [5.7, -.12], [5.9, 0], [8.9, 0], [9.4, .11], [10.1, -.1], [10.6, 0]],
+    lift: [[0, 0], [2.8, 0], [3.1, 17], [3.6, 17], [4, -53], [4.5, 0]],                         // píxeles; negativo = arriba
+    sq: [[0, 1], [3.55, 1], [3.7, .92], [3.85, 1.04], [4.4, 1], [4.5, .93], [4.75, 1], [5.95, 1], [6.1, .95], [6.3, 1]],   // aplastón
+    gx: [[0, 0], [.4, .6], [.9, .6], [1.1, 0], [4.7, 0], [4.9, -.4], [5.7, -.4], [5.9, 0]],
+    gy: [[0, 0], [.4, -.7], [.9, -.7], [1.1, 0], [4.7, 0], [4.9, -.8], [5.7, -.8], [5.9, 0]],
+    zoom: [[0, 1], [6.1, 1], [6.5, 1.06], [7, 1.04], [7.4, 1]],
+    wide: [[0, 1], [6.1, 1], [6.4, 1.07], [7, 1.07], [7.3, 1]],
+    happy: [[0, 0], [7.8, 0], [8.2, 1], [9.9, 1], [10.4, 0]],
+    oh: [[0, 0], [6.15, 0], [6.35, 1], [6.95, 1], [7.2, 0]]
   };
-  const BLINKS = [.68, .88, 7.38, 7.58];   // dos parpadeos muy rápidos, dos veces por ciclo
+  // Parpadeos: doble muy rápido, uno sencillo y otro doble
+  const BLINKS = [.12, .3, 5.07, 7.46, 7.64];
   const ease = (track, t) => {
     const a = TRACKS[track];
     for (let i = 1; i < a.length; i++) if (t <= a[i][0]) { let u = (t - a[i - 1][0]) / (a[i][0] - a[i - 1][0]); u = u * u * (3 - 2 * u); return a[i - 1][1] + (a[i][1] - a[i - 1][1]) * u; }
@@ -70,7 +74,8 @@
     g.globalAlpha = 1;
   };
 
-  const faceAt = t => ({ gx: ease('gx', t), gy: ease('gy', t), wide: ease('wide', t), happy: ease('happy', t), oh: ease('oh', t), blink: blinkAt(t) });
+  const clamp1 = v => Math.max(-1, Math.min(1, v));
+  const faceAt = t => ({ gx: clamp1(ease('gx', t) + Math.sin(ease('yaw', t)) * 2.8), gy: clamp1(ease('gy', t) - Math.sin(ease('pitch', t)) * 1.5), wide: ease('wide', t), happy: ease('happy', t), oh: ease('oh', t), blink: blinkAt(t) });
   const paintFace = (g, img, eyes, { gx, gy, wide, happy, oh, blink }) => {
     g.clearRect(0, 0, W, H); g.drawImage(img, 0, 0);
     EYES.forEach((eye, i) => {
@@ -90,7 +95,7 @@
   };
 
   // ---------- WebGL: malla con relieve ----------
-  const VS = `attribute vec3 p; uniform vec3 rot; uniform vec2 bend; uniform float zoom; varying vec2 uv; varying float shade;
+  const VS = `attribute vec3 p; uniform vec3 rot; uniform vec2 bend; uniform float zoom; uniform vec2 hop; varying vec2 uv; varying float shade;
     void main(){
       uv = p.xy / vec2(${W}.0, ${H}.0);
       vec3 q = vec3(p.x - 262.0, p.y - 400.0, p.z - 55.0);
@@ -102,6 +107,7 @@
       q.xy = mat2(cr, sr, -sr, cr) * q.xy;
       float k = zoom * 1100.0 / (1100.0 - q.z);
       vec2 s = q.xy * k + vec2(262.0, 400.0);
+      s = vec2(262.0 + (s.x - 262.0) * (2.0 - hop.y), 590.0 + (s.y - 590.0) * hop.y + hop.x);   // hop: altura y aplastón desde la barbilla
       shade = 1.0 - (p.x - 262.0) / 262.0 * rot.x * 0.22;           // el lado que se aleja se oscurece un poco
       gl_Position = vec4((s.x + ${W}.0 * .15) / (${W}.0 * 1.3) * 2.0 - 1.0, 1.0 - (s.y + ${H}.0 * .2) / (${H}.0 * 1.4) * 2.0, -q.z / 600.0, 1.0);
     }`;
@@ -137,7 +143,7 @@
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const u = name => gl.getUniformLocation(prog, name);
-    return { rot: u('rot'), bend: u('bend'), zoom: u('zoom'), count: idx.length };
+    return { rot: u('rot'), bend: u('bend'), zoom: u('zoom'), hop: u('hop'), count: idx.length };
   };
 
   window.DOMIAnt = el => {
@@ -152,7 +158,7 @@
         const u = setup(gl), face = canvas(W, H), g = face.getContext('2d'), eyes = EYES.map(e => cleanEye(base, e));
         const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
         box.appendChild(view);
-        const t0 = performance.now(); let px = 0, py = 0, shown = '';
+        const t0 = performance.now(), refl = el.querySelector('.ant-refl'); let px = 0, py = 0, shown = '';
         const frame = now => {
           if (!view.isConnected) { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); return; }   // libera la GPU al salir de la portada
           const t = still ? 0 : ((now - t0) / 1000) % LOOP;
@@ -163,16 +169,21 @@
           // El dedo, el cursor o la inclinación del celular también la giran
           px += ((parseFloat(el.style.getPropertyValue('--ry')) || 0) / 16 - px) * .07;
           py += ((parseFloat(el.style.getPropertyValue('--rx')) || 0) / 10 - py) * .07;
-          const sway = still ? 0 : Math.sin(t / LOOP * Math.PI * 4), yaw = ease('yaw', t);
-          gl.uniform3f(u.rot, yaw + px * .22 + sway * .05, ease('pitch', t) + py * .14, ease('roll', t));
-          gl.uniform2f(u.bend, sway * 13 - yaw * 24, -sway * 13 - yaw * 24);
+          const yaw = ease('yaw', t), sway = i => still ? 0 : Math.sin(t / LOOP * Math.PI * 8 + i * 1.7) * 11;
+          // Flota despacio (dos veces por ciclo) y encima va el brinco
+          const height = (still ? 0 : -(1 - Math.cos(t / LOOP * Math.PI * 4)) * 30) + ease('lift', t);
+          gl.uniform3f(u.rot, yaw + px * .22, ease('pitch', t) + py * .14, ease('roll', t));
+          gl.uniform2f(u.bend, sway(0) - yaw * 24, sway(1) - yaw * 24);
           gl.uniform1f(u.zoom, ease('zoom', t));
+          gl.uniform2f(u.hop, height, ease('sq', t));
+          // El reflejo se encoge y se apaga cuando la hormiga sube
+          if (refl) { const up = Math.max(0, -height); refl.style.transform = `scaleX(${(1.05 - up / 260).toFixed(3)})`; refl.style.opacity = Math.max(.25, 1 - up / 150).toFixed(3); }
           gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
           gl.drawElements(gl.TRIANGLES, u.count, gl.UNSIGNED_SHORT, 0);
           el.classList.add('is-25d');
           if (!still) requestAnimationFrame(frame);
         };
-        view.addEventListener('webglcontextlost', () => { el.classList.remove('is-25d'); view.remove(); });
+        view.addEventListener('webglcontextlost', () => { el.classList.remove('is-25d'); if (refl) refl.removeAttribute('style'); view.remove(); });
         requestAnimationFrame(frame);
       } catch (e) {
         console.warn('Hormiga con volumen no disponible:', e.message);

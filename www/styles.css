@@ -1180,6 +1180,7 @@ dialog.sheet:focus, dialog.sheet:focus-visible, .sheet-inner:focus { outline: no
 .ant-gl { position: absolute; left: -15%; top: -20%; width: 130%; height: 140%; pointer-events: none; }
 .onb-ant.is-25d .ant-head { visibility: hidden; animation: none; }
 .onb-ant.is-25d .ant-body { transform: none; }
+.onb-ant.is-25d .ant-float, .onb-ant.is-25d .ant-refl { animation: none; }   /* el guion mueve ambos a la vez */
 .ant-status { margin: 8px 0 0; text-align: center; font: 500 11px/1.4 'JetBrains Mono', monospace; letter-spacing: .04em; color: #85858a; }
 .ant-refl { margin-top: 4%; animation: antRefl 6s ease-in-out infinite; transform-origin: 50% 0; -webkit-mask-image: linear-gradient(#000 35%, transparent 95%); mask-image: linear-gradient(#000 35%, transparent 95%); }
 .onb-ant.spin .ant-body { animation: antSpin .9s cubic-bezier(.3, .1, .2, 1); }
@@ -1193,7 +1194,22 @@ dialog.sheet:focus, dialog.sheet:focus-visible, .sheet-inner:focus { outline: no
 .onb-ant.wants-3d .ant-body { visibility: hidden; }
 .onb-ant.wants-3d .ant-refl { margin-top: 18%; animation: antRefl 3.4s ease-in-out infinite; }
 @keyframes antIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
-@media (max-height: 700px) { .onb-ant { width: min(32vw, 126px); } }
-@media (min-height: 700px) and (max-height: 860px) { .onb-ant { width: min(60vw, 235px); } }
+/* La hormiga crece según el alto disponible, para que el texto y los botones quepan */
+.onb-cover .onb-ant { width: clamp(96px, min(66vw, calc((100vh - 450px) * .7)), 300px); }
+/* Pantallas bajas (celulares chicos): menos aire entre elementos */
+@media (max-height: 600px) and (orientation: portrait) { .onb-cover { padding-top: 12px; padding-bottom: 12px; } .onb-cover .onb-big { font-size: 38px; } .onb-cover .onb-cta { margin-top: 16px; } }
+/* Computadora, tableta y celular en horizontal: hormiga a la izquierda, texto a la derecha */
+@media (orientation: landscape) and (min-width: 640px) {
+  .onb-body.onb-cover { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); grid-template-rows: 1fr repeat(4, auto) 1fr; column-gap: clamp(24px, 6vw, 96px); max-width: 1080px; padding-left: 32px; padding-right: 32px; }
+  .onb-cover > * { grid-column: 2; }
+  .onb-cover > .onb-big { grid-row: 2; }
+  .onb-cover > .onb-lede { grid-row: 3; }
+  .onb-cover > .onb-cta { grid-row: 4; }
+  .onb-cover > .onb-priv { grid-row: 5; }
+  .onb-cover > .grow { display: none; }
+  .onb-cover .onb-stage { grid-column: 1; grid-row: 1 / -1; align-self: center; align-content: center; margin: 0; padding-top: 7vh; }   /* aire arriba para el brinco */
+  .onb-cover .onb-ant { width: min(34vw, 50vh, 380px); }
+}
+@media (orientation: landscape) and (min-width: 640px) and (max-height: 500px) { .onb-body.onb-cover { padding-top: 12px; padding-bottom: 12px; } .onb-cover .onb-big { font-size: 34px; } .onb-cover .onb-lede { margin-top: 8px; font-size: 14px; } .onb-cover .onb-cta { margin-top: 14px; gap: 8px; } .onb-cover .onb-priv { margin-top: 8px; } }
 /* Mientras carga la bienvenida, la app no se asoma */
 html.onb-pending body::after { content: ""; position: fixed; inset: 0; z-index: 199; background: #050505; }
