@@ -3543,11 +3543,37 @@
     const shadow = mk('ellipse', { cx: 0, cy: 100, rx: 40, ry: 6, fill: o.shadow });
     const g = mk('g', {});
     const ants = [0, 1].map(() => ({ p: mk('path', { fill: 'none', stroke: o.ink, 'stroke-width': 5.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g) }));
-    mk('path', { d: 'M0 -62 C44 -62 66 -36 66 -4 C66 30 52 56 0 58 C-52 56 -66 30 -66 -4 C-66 -36 -44 -62 0 -62Z', fill: o.ink }, g);
+    const HEAD_D = 'M0 -62 C44 -62 66 -36 66 -4 C66 30 52 56 0 58 C-52 56 -66 30 -66 -4 C-66 -36 -44 -62 0 -62Z';
+    const head = mk('path', { d: HEAD_D, fill: o.ink }, g);
     const mark = mk('path', { fill: o.eye }, g);
     const lenses = [0, 1].map(() => mk('ellipse', { fill: o.lens, stroke: o.eye, 'stroke-width': 5 }, g));
     const eyes = [0, 1].map(() => [mk('ellipse', { fill: o.sclera }, g), mk('ellipse', { fill: o.pupil }, g), mk('circle', { r: 3, fill: o.glint }, g)]);
     const bridge = mk('path', { fill: 'none', stroke: o.eye, 'stroke-width': 5, 'stroke-linecap': 'round' }, g);
+    // Volumen 3D: degradado de luz, luz de borde, brillo especular y grano tipo material
+    if (o.shade) {
+      const S = o.shade, id = 'ant' + Math.random().toString(36).slice(2, 7);
+      const defs = mk('defs', {}); svg.insertBefore(defs, svg.firstChild);
+      const grad = (tag, key, attrs, stops) => { const ge = mk(tag, { id: id + key, ...attrs }, defs); stops.forEach(([off, col, op]) => mk('stop', { offset: off, 'stop-color': col, 'stop-opacity': op ?? 1 }, ge)); return `url(#${id + key})`; };
+      head.setAttribute('fill', grad('radialGradient', 'b', { cx: -20, cy: -30, r: 100, fx: -26, fy: -38, gradientUnits: 'userSpaceOnUse' }, S.body));
+      const rim = mk('path', { d: HEAD_D, fill: grad('radialGradient', 'r', { cx: -12, cy: -16, r: 84, gradientUnits: 'userSpaceOnUse' }, [[0.7, S.rim, 0], [0.93, S.rim, 0.35], [1, S.rim, 0.9]]) }, g);
+      let grainFill = 'none';
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'), im = x.createImageData(96, 96);
+        for (let i = 0; i < im.data.length; i += 4) { const v = 80 + Math.random() * 175; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+        x.putImageData(im, 0, 0);
+        const pat = mk('pattern', { id: id + 'g', width: 24, height: 24, patternUnits: 'userSpaceOnUse' }, defs);
+        mk('image', { href: c.toDataURL(), width: 24, height: 24, preserveAspectRatio: 'none' }, pat);
+        grainFill = `url(#${id}g)`;
+      } catch (e) { /* sin canvas: sin grano */ }
+      const grain = mk('path', { d: HEAD_D, fill: grainFill, opacity: S.grain ?? 0.22, style: 'mix-blend-mode:overlay' }, g);
+      const spec = mk('ellipse', { cx: -26, cy: -36, rx: 20, ry: 11, transform: 'rotate(-32 -26 -36)', fill: grad('radialGradient', 's', {}, [[0, '#ffffff', S.spec ?? 0.8], [1, '#ffffff', 0]]) }, g);
+      [rim, grain, spec].forEach(n => g.insertBefore(n, mark));
+      if (S.mark) mark.setAttribute('fill', S.mark);
+      ants.forEach(a => a.p.setAttribute('stroke', S.antenna || o.ink));
+      const scl = grad('radialGradient', 'e', { cx: 0.4, cy: 0.35, r: 0.75 }, [[0, '#ffffff'], [0.7, o.sclera], [1, '#bdbdb8']]);
+      eyes.forEach(e => e[0].setAttribute('fill', scl));
+      if (S.ring) lenses.forEach(l => l.setAttribute('stroke', S.ring)), bridge.setAttribute('stroke', S.ring);
+    }
     const ANT = [[7, -59, 16], [10, -100, 6], [34, -116, 4]];
     const zs = (x, y) => { const r = y < -4 ? 66 * Math.sqrt(Math.max(0, 1 - Math.pow((y + 4) / 58, 2))) : 66 - Math.pow((y + 4) / 62, 2) * 16; return 0.9 * Math.sqrt(Math.max(0, r * r - x * x)); };
     const EYE = [[-33, 2], [33, 2]], LR = 28;
@@ -3679,7 +3705,7 @@
     const antEl = $('#onbAnt');
     if (antEl) {
       const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      mountAnt(antEl, { ink: '#F5F5F2', eye: '#050505', sclera: '#F5F5F2', pupil: '#3D6BFF', lens: '#050505', glint: '#F5F5F2', shadow: '#3D6BFF', shadowOpacity: .55, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
+      mountAnt(antEl, { ink: '#1a1a1f', eye: '#050505', sclera: '#F5F5F2', pupil: '#050505', lens: '#050505', glint: '#FFFFFF', shade: { body: [[0, '#6b6b78'], [0.25, '#2e2e36'], [0.65, '#141418'], [1, '#050506']], rim: '#3BFF8A', antenna: '#5a5a66', mark: '#3BFF8A', ring: '#3D6BFF', spec: 0.5, grain: 0.28 }, shadow: '#3D6BFF', shadowOpacity: .55, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
     }
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
