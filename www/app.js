@@ -203,9 +203,33 @@
     { id: 'otra-inv', name: 'Otra', icon: 'dots', color: '#3a3a3e' }
   ];
   const invType = id => INV_TYPES.find(t => t.id === id) || INV_TYPES.at(-1);
+  // ---------- Datos que no son de fiar ----------
+  // Lo guardado, lo importado y lo que llega por sincronización u hogar pasa por aquí. Solo el texto libre
+  // (que siempre se muestra con esc) conserva signos; en lo demás se quitan los que permiten inyectar HTML.
+  const FREE_TEXT = new Set(['name', 'note', 'desc', 'concept', 'invoice', 'raw', 'title']);
+  const stripHtml = v => v.replace(/[<>"'`]/g, '');
+  const sanitize = (v, key = '') => {
+    if (typeof v === 'string') {
+      if (key === 'receipt') return /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null;
+      return FREE_TEXT.has(key) ? v : stripHtml(v);
+    }
+    if (Array.isArray(v)) return v.map(x => sanitize(x, key));
+    if (!v || typeof v !== 'object') return v;
+    const out = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (k === '__proto__') continue;
+      out[key === 'rules' ? k : stripHtml(k)] = sanitize(x, k);   // las reglas se indexan por texto del banco y no se muestran
+    }
+    return out;
+  };
+  const csvCell = v => {
+    let t = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;   // los montos negativos se quedan como número
+    return `"${t.replace(/"/g, '""')}"`;
+  };
   const load = () => {
     try {
-      const s = JSON.parse(localStorage.getItem(STORE) || localStorage.getItem(LEGACY_STORE));
+      const s = sanitize(JSON.parse(localStorage.getItem(STORE) || localStorage.getItem(LEGACY_STORE)));
       if (s && Array.isArray(s.tx)) return { ...blank(), ...s, settings: { ...blank().settings, ...s.settings } };
     } catch (e) { /* sin almacenamiento disponible */ }
     return blank();
@@ -1597,7 +1621,7 @@
   const exportBiz = () => {
     const s = bizStats();
     if (!s.list.length) return toast('No hay movimientos del negocio este mes.');
-    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const q = csvCell;
     const kind = t => ({ income: 'Venta', expense: 'Gasto', draw: 'Retiro del dueño', taxset: 'Apartado de impuestos' }[t.type] || t.type);
     const rows = [['Fecha', 'Tipo', 'Categoría', 'Concepto', 'Cuenta', 'Factura (CFDI)', 'Monto', 'Moneda']]
       .concat(sorted(s.list).reverse().map(t => [t.date, kind(t), t.type === 'income' || t.type === 'expense' ? cat(t.cat).name : '', t.note || '', t.account, t.type === 'expense' ? (t.cfdi ? 'Sí' : 'No') : '', signed(t), state.settings.currency]))
@@ -2189,7 +2213,7 @@
   const exportCSV = () => {
     const list = ui.view === 'movimientos' && ui.type === 'reimb' && ui.hview !== 'cal' ? state.tx.filter(t => t.reimb) : inMonth();
     if (!list.length) return toast('No hay movimientos para exportar en este periodo.');
-    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const q = csvCell;
     const rows = [['Fecha', 'Tipo', 'Categoría', 'Subcategoría', 'Cuenta', 'Nota', 'Monto', 'Moneda', 'Reembolso', 'Recibo']]
       .concat(sorted(list).map(t => ['debt', 'collect', 'lend', 'draw', 'taxset'].includes(t.type)
         ? [t.date, { debt: 'Pago de deuda', collect: 'Cobro recibido', lend: 'Préstamo otorgado', draw: 'Retiro del dueño', taxset: 'Apartado de impuestos' }[t.type], t.space === 'biz' ? 'Negocio' : 'Deudas', t.note || '', t.account, '', signed(t), state.settings.currency, '', '']
@@ -2627,7 +2651,7 @@
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     try {
-      const data = JSON.parse(await f.text());
+      const data = sanitize(JSON.parse(await f.text()));
       if (!Array.isArray(data.tx)) throw new Error('formato');
       if (!confirm(`Se importarán ${data.tx.length} movimientos y reemplazarán los actuales. ¿Continuar?`)) return;
       state = { ...blank(), ...data, settings: { ...blank().settings, ...data.settings } };
@@ -3168,7 +3192,7 @@
             if (sync.known[row.id] !== undefined) { applyRecord(row.id, row.kind, null, true); delete sync.known[row.id]; changed = true; }
           } else {
             const json = await decryptStr(row.payload, row.iv), h = hashStr(json);
-            if (sync.known[row.id] !== h) { applyRecord(row.id, row.kind, JSON.parse(json), false); sync.known[row.id] = h; changed = true; }
+            if (sync.known[row.id] !== h) { applyRecord(row.id, row.kind, sanitize(JSON.parse(json)), false); sync.known[row.id] = h; changed = true; }
           }
           if (!max || new Date(row.updated_at) > new Date(max)) max = row.updated_at;
         }
@@ -3309,7 +3333,7 @@
           if (row.deleted) { if (hsync.known[row.id] !== undefined) { applyHome(row.id, null, true); delete hsync.known[row.id]; changed = true; } }
           else {
             const json = await hDec(row.payload, row.iv), hh = hashStr(json);
-            if (hsync.known[row.id] !== hh) { applyHome(row.id, JSON.parse(json), false); hsync.known[row.id] = hh; changed = true; }
+            if (hsync.known[row.id] !== hh) { applyHome(row.id, sanitize(JSON.parse(json)), false); hsync.known[row.id] = hh; changed = true; }
           }
           if (!max || new Date(row.updated_at) > new Date(max)) max = row.updated_at;
         }

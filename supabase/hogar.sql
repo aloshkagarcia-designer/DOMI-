@@ -41,11 +41,39 @@ create or replace function public.domi_is_member(h uuid) returns boolean
   select exists (select 1 from public.domi_home_members where home_id = h and user_id = auth.uid());
 $$;
 
+-- Personas retiradas por quien creó el hogar: no pueden volver con la misma invitación.
+-- Sin permisos ni políticas: solo las funciones de abajo la usan.
+create table if not exists public.domi_home_bans (
+  home_id    uuid        not null references public.domi_homes (id) on delete cascade,
+  user_id    uuid        not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (home_id, user_id)
+);
+alter table public.domi_home_bans enable row level security;
+revoke all on public.domi_home_bans from anon, authenticated;
+
+create or replace function public.domi_ban_removed() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  -- Solo cuando el creador retira a otra persona (salir por cuenta propia no bloquea)
+  if auth.uid() is distinct from old.user_id
+     and exists (select 1 from public.domi_homes where id = old.home_id and owner = auth.uid()) then
+    insert into public.domi_home_bans (home_id, user_id) values (old.home_id, old.user_id) on conflict do nothing;
+  end if;
+  return old;
+end $$;
+drop trigger if exists domi_ban_removed on public.domi_home_members;
+create trigger domi_ban_removed after delete on public.domi_home_members
+  for each row execute function public.domi_ban_removed();
+
 -- Unirse con una invitación: solo funciona si la huella coincide
 create or replace function public.domi_join_home(h uuid, token text) returns boolean
   language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then return false; end if;
+  if exists (select 1 from public.domi_home_bans where home_id = h and user_id = auth.uid()) then
+    return false;
+  end if;
   if not exists (select 1 from public.domi_homes where id = h and join_hash = encode(sha256(convert_to(token, 'UTF8')), 'hex')) then
     return false;
   end if;

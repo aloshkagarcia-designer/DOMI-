@@ -2,6 +2,9 @@
 <html lang="es" data-theme="dark">
 <head>
   <meta charset="utf-8" />
+  <!-- Solo se ejecuta código de DOMI y los datos solo pueden salir hacia su servidor de sincronización -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://bguijahniuyaewnxuwih.supabase.co wss://bguijahniuyaewnxuwih.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>DOMI · Finanzas personales</title>
   <meta name="description" content="Controla tus gastos, presupuestos y metas de ahorro. Privado, rápido y sin anuncios." />
@@ -16,12 +19,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="fonts.css" />
   <link rel="stylesheet" href="styles.css" />
-  <script>
-    try { var t = JSON.parse(localStorage.getItem("domi.v1") || localStorage.getItem("fosforo.v1") || "{}"); if (t.settings && t.settings.theme) document.documentElement.dataset.theme = t.settings.theme;
-      // Bienvenida pendiente: tapar la app desde el primer cuadro para que no se asome
-      var fresh = !(t.settings && (t.settings.onboarded || t.settings.name)) && !(t.tx && t.tx.length) && !localStorage.getItem("domi.sync.v1");
-      if (fresh || location.hash === "#bienvenida") document.documentElement.classList.add("onb-pending"); } catch (e) {}
-  </script>
+  <script src="boot.js"></script>
 </head>
 <body>
   <div class="app">
