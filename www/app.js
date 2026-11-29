@@ -3528,125 +3528,17 @@
   };
 
 
-  // ---------- Logo animado (hormiga) ----------
-  // Cabeza 3D con antenas, lentes y parpadeo. Sigue al cursor; al tocarla da una vuelta.
-  // Colores: ink = cuerpo, lens = fondo del lente, eye = aro del lente y marca, sclera = blanco del ojo, pupil = pupila, glint = brillo, shadow = sombra.
-  const mountAnt = (el, o) => {
-    o = Object.assign({ ink: '#111110', eye: '#F6EDDD', mode: 'anim', offset: 0, interactive: true, target: el }, o || {});
-    o.shadow = o.shadow || o.ink; o.glint = o.glint || o.eye; o.sclera = o.sclera || o.eye; o.pupil = o.pupil || o.ink; o.lens = o.lens || o.ink;
-    const NS = 'http://www.w3.org/2000/svg', L = 9.6, TAU = Math.PI * 2;
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '-100 -150 200 262');
-    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'DOMI');
-    svg.style.cssText = 'display:block;width:100%;height:auto;overflow:visible';
-    const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
-    const shadow = mk('ellipse', { cx: 0, cy: 100, rx: 40, ry: 6, fill: o.shadow });
-    const g = mk('g', {});
-    const ants = [0, 1].map(() => ({ p: mk('path', { fill: 'none', stroke: o.ink, 'stroke-width': 5.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g) }));
-    const HEAD_D = 'M0 -62 C44 -62 66 -36 66 -4 C66 30 52 56 0 58 C-52 56 -66 30 -66 -4 C-66 -36 -44 -62 0 -62Z';
-    const head = mk('path', { d: HEAD_D, fill: o.ink }, g);
-    const mark = mk('path', { fill: o.eye }, g);
-    const lenses = [0, 1].map(() => mk('ellipse', { fill: o.lens, stroke: o.eye, 'stroke-width': 5 }, g));
-    const eyes = [0, 1].map(() => [mk('ellipse', { fill: o.sclera }, g), mk('ellipse', { fill: o.pupil }, g), mk('circle', { r: 3, fill: o.glint }, g)]);
-    const bridge = mk('path', { fill: 'none', stroke: o.eye, 'stroke-width': 5, 'stroke-linecap': 'round' }, g);
-    // Volumen 3D: degradado de luz, luz de borde, brillo especular y grano tipo material
-    if (o.shade) {
-      const S = o.shade, id = 'ant' + Math.random().toString(36).slice(2, 7);
-      const defs = mk('defs', {}); svg.insertBefore(defs, svg.firstChild);
-      const grad = (tag, key, attrs, stops) => { const ge = mk(tag, { id: id + key, ...attrs }, defs); stops.forEach(([off, col, op]) => mk('stop', { offset: off, 'stop-color': col, 'stop-opacity': op ?? 1 }, ge)); return `url(#${id + key})`; };
-      head.setAttribute('fill', grad('radialGradient', 'b', { cx: -20, cy: -30, r: 100, fx: -26, fy: -38, gradientUnits: 'userSpaceOnUse' }, S.body));
-      const rim = mk('path', { d: HEAD_D, fill: grad('radialGradient', 'r', { cx: S.rimX ?? -12, cy: S.rimY ?? -16, r: S.rimR ?? 84, gradientUnits: 'userSpaceOnUse' }, [[0.7, S.rim, 0], [0.93, S.rim, 0.35], [1, S.rim, 0.9]]) }, g);
-      let grainFill = 'none';
-      try {
-        const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'), im = x.createImageData(96, 96);
-        for (let i = 0; i < im.data.length; i += 4) { const v = 80 + Math.random() * 175; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
-        x.putImageData(im, 0, 0);
-        const pat = mk('pattern', { id: id + 'g', width: 24, height: 24, patternUnits: 'userSpaceOnUse' }, defs);
-        mk('image', { href: c.toDataURL(), width: 24, height: 24, preserveAspectRatio: 'none' }, pat);
-        grainFill = `url(#${id}g)`;
-      } catch (e) { /* sin canvas: sin grano */ }
-      const grain = mk('path', { d: HEAD_D, fill: grainFill, opacity: S.grain ?? 0.22, style: 'mix-blend-mode:overlay' }, g);
-      const spec = mk('ellipse', { cx: -26, cy: -36, rx: 20, ry: 11, transform: 'rotate(-32 -26 -36)', fill: grad('radialGradient', 's', {}, [[0, '#ffffff', S.spec ?? 0.8], [1, '#ffffff', 0]]) }, g);
-      [rim, grain, spec].forEach(n => g.insertBefore(n, mark));
-      if (S.mark) mark.setAttribute('fill', S.mark);
-      if (S.shadowBlur) { const f = mk('filter', { id: id + 'sb', x: '-50%', y: '-200%', width: '200%', height: '500%' }, defs); mk('feGaussianBlur', { stdDeviation: S.shadowBlur }, f); shadow.setAttribute('filter', `url(#${id}sb)`); shadow.setAttribute('ry', 9); }
-      ants.forEach(a => a.p.setAttribute('stroke', S.antenna || o.ink));
-      const scl = grad('radialGradient', 'e', { cx: 0.4, cy: 0.35, r: 0.75 }, [[0, '#ffffff'], [0.7, o.sclera], [1, '#bdbdb8']]);
-      eyes.forEach(e => e[0].setAttribute('fill', scl));
-      if (S.ring) lenses.forEach(l => l.setAttribute('stroke', S.ring)), bridge.setAttribute('stroke', S.ring);
-    }
-    const ANT = [[7, -59, 16], [10, -100, 6], [34, -116, 4]];
-    const zs = (x, y) => { const r = y < -4 ? 66 * Math.sqrt(Math.max(0, 1 - Math.pow((y + 4) / 58, 2))) : 66 - Math.pow((y + 4) / 62, 2) * 16; return 0.9 * Math.sqrt(Math.max(0, r * r - x * x)); };
-    const EYE = [[-33, 2], [33, 2]], LR = 28;
-    const MARK = [[-12, -60], [0, -67], [12, -60], [10, -43], [0, -36], [-10, -43], [-12, -60]];
-    const K = (...a) => a;
-    const T = {
-      yaw: K([0, 0], [1.1, 0], [1.6, .6], [2.3, .6], [2.8, -.65], [3.6, -.65], [4.1, 0], [5.9, 0], [7.0, TAU], [8.3, TAU], [8.8, TAU + .4], [9.2, TAU + .4], [9.6, TAU]),
-      pitch: K([0, 0], [2.8, 0], [3.1, -.18], [3.6, -.18], [4.1, .08], [4.6, 0], [9.6, 0]),
-      roll: K([0, 0], [1.1, 0], [1.6, 6], [2.3, 6], [2.8, -5], [3.6, -5], [4.1, 0], [9.6, 0]),
-      lift: K([0, 0], [2.8, 0], [3.1, 5], [3.6, 5], [4.0, -16], [4.5, 0], [9.6, 0]),
-      sq: K([0, 1], [3.55, 1], [3.7, .92], [3.85, 1.04], [4.4, 1], [4.5, .93], [4.75, 1], [6.8, 1], [7.0, .95], [7.2, 1], [9.6, 1]),
-      blink: K([0, 1], [5.0, 1], [5.07, .1], [5.15, 1], [7.4, 1], [7.46, .1], [7.52, 1], [7.6, .1], [7.68, 1], [9.6, 1]),
-      gx: K([0, 0], [.4, .6], [.9, .6], [1.1, 0], [4.7, 0], [4.9, -.4], [5.7, -.4], [5.9, 0], [9.6, 0]),
-      gy: K([0, 0], [.4, -.7], [.9, -.7], [1.1, 0], [4.7, 0], [4.9, -.6], [5.7, -.6], [5.9, 0], [9.6, 0])
-    };
-    const ev = (k, t) => { const a = T[k]; for (let i = 1; i < a.length; i++) { if (t <= a[i][0]) { let u = (t - a[i - 1][0]) / (a[i][0] - a[i - 1][0]); u = u * u * (3 - 2 * u); return a[i - 1][1] + (a[i][1] - a[i - 1][1]) * u; } } return a[a.length - 1][1]; };
-    const rot = (p, y, pi) => { const x = p[0] * Math.cos(y) + p[2] * Math.sin(y), z = -p[0] * Math.sin(y) + p[2] * Math.cos(y); return [x, p[1] * Math.cos(pi) - z * Math.sin(pi), p[1] * Math.sin(pi) + z * Math.cos(pi)]; };
-    let mode = o.mode, w = 0, spinAt = -9, raf = 0;
-    const ptr = { on: false, x: 0, y: 0 }, start = performance.now() - o.offset * 1000;
-    const draw = now => {
-      let t = ((now - start) / 1000) % L; const live = mode === 'anim';
-      if (!live) t = 0;
-      let yaw = ev('yaw', t), pitch = ev('pitch', t), roll = ev('roll', t), lift = ev('lift', t), sq = ev('sq', t);
-      const bl = ev('blink', t);
-      if (live) lift += Math.sin((now - start) / 1000 * TAU / 2.4) * 3;
-      yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-      w += ((ptr.on && live ? 1 : 0) - w) * 0.08;
-      yaw += (ptr.x * .75 - yaw) * w; pitch += (-ptr.y * .35 - pitch) * w; roll *= 1 - w;
-      const s = (now - spinAt) / 900;
-      if (live && s >= 0 && s < 1) { const e = s * s * (3 - 2 * s); yaw += TAU * e; lift -= 26 * Math.sin(Math.PI * s); sq *= 1 + .06 * Math.sin(TAU * s); }
-      g.setAttribute('transform', `translate(0 ${lift.toFixed(2)}) rotate(${roll.toFixed(2)}) translate(0 64) scale(${(2 - sq).toFixed(3)} ${sq.toFixed(3)}) translate(0 -64)`);
-      const P = p => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
-      ants.forEach((a, i) => {
-        const m = i ? 1 : -1, sw = live ? Math.sin(now / 1000 * 2.6 + i * 1.7) * 3 : 0;
-        const pts = ANT.map((p, j) => rot([(p[0] + (j === 2 ? sw : 0)) * m, p[1], p[2]], yaw, pitch));
-        a.p.setAttribute('d', 'M' + P(pts[0]) + ' Q' + P(pts[1]) + ' ' + P(pts[2]));
-      });
-      const gx = Math.max(-1, Math.min(1, Math.sin(yaw) * 1.4 + ev('gx', t) * (1 - w) + ptr.x * w * .6)),
-        gy = Math.max(-1, Math.min(1, -Math.sin(pitch) * 2 + ev('gy', t) * (1 - w) + ptr.y * w * .6));
-      const edge = [];
-      eyes.forEach((e, i) => {
-        const x = EYE[i][0], y = EYE[i][1], z = zs(x, y), p = rot([x, y, z], yaw, pitch);
-        const f = p[2] / z, fx = Math.max(.15, f);
-        e[0].style.display = f > .08 ? '' : 'none'; e[0].setAttribute('cx', p[0].toFixed(1)); e[0].setAttribute('cy', p[1].toFixed(1));
-        e[0].setAttribute('rx', (18 * fx).toFixed(2)); e[0].setAttribute('ry', (22 * bl).toFixed(2));
-        const Ln = lenses[i]; Ln.style.display = f > .05 ? '' : 'none'; Ln.setAttribute('cx', p[0].toFixed(1)); Ln.setAttribute('cy', p[1].toFixed(1));
-        Ln.setAttribute('rx', (LR * fx).toFixed(2)); Ln.setAttribute('ry', LR); edge[i] = [p[0] + (i ? -1 : 1) * LR * fx, p[1], f];
-        const px = p[0] + gx * 8 * fx, py = p[1] + gy * 10, show = bl > .5 && f > .25 ? '' : 'none';
-        e[1].style.display = show; e[1].setAttribute('cx', px.toFixed(1)); e[1].setAttribute('cy', py.toFixed(1));
-        e[1].setAttribute('rx', (10 * fx).toFixed(2)); e[1].setAttribute('ry', '10');
-        e[2].style.display = show; e[2].setAttribute('cx', (px + 3.5 * fx).toFixed(1)); e[2].setAttribute('cy', (py - 3.5).toFixed(1));
-      });
-      bridge.style.display = edge[0][2] > .05 && edge[1][2] > .05 ? '' : 'none';
-      bridge.setAttribute('d', 'M' + P(edge[0]) + ' Q' + P([(edge[0][0] + edge[1][0]) / 2, (edge[0][1] + edge[1][1]) / 2 - 9]) + ' ' + P(edge[1]));
-      const mp = MARK.map(q => rot([q[0], q[1], zs(q[0], q[1])], yaw, pitch));
-      mark.style.display = mp[4][2] > 0 ? '' : 'none';
-      mark.setAttribute('d', 'M' + P(mp[0]) + ' Q' + P(mp[1]) + ' ' + P(mp[2]) + ' Q' + P(mp[3]) + ' ' + P(mp[4]) + ' Q' + P(mp[5]) + ' ' + P(mp[6]) + 'Z');
-      const k = Math.max(.6, 1 + lift * .014);
-      shadow.setAttribute('rx', (40 * k).toFixed(1)); shadow.setAttribute('opacity', (Math.min(1, k) * (o.shadowOpacity ?? 1)).toFixed(3));
-      // Se detiene sola si el logo ya no está en pantalla
-      if (live && svg.isConnected) raf = requestAnimationFrame(draw);
-    };
-    el.innerHTML = ''; el.appendChild(svg);
-    if (o.interactive) {
-      o.target.addEventListener('pointermove', ev2 => { const r = o.target.getBoundingClientRect(); ptr.x = Math.max(-1, Math.min(1, (ev2.clientX - r.left) / r.width * 2 - 1)); ptr.y = Math.max(-1, Math.min(1, (ev2.clientY - r.top) / r.height * 2 - 1)); ptr.on = ev2.pointerType === 'mouse'; });
-      o.target.addEventListener('pointerleave', () => { ptr.on = false; });
-      o.target.addEventListener('click', () => { spinAt = performance.now(); if (mode !== 'anim') setMode('anim'); });
-    }
-    const setMode = m => { mode = m; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); };
-    setMode(mode);
-    return { setMode, spin: () => { spinAt = performance.now(); }, stop: () => { mode = 'static'; cancelAnimationFrame(raf); } };
+  // ---------- Hormiga de cristal (portada) ----------
+  // Render 3D con fondo negro (se funde con «screen»). Flota sola, se inclina hacia el dedo o el cursor y gira al tocarla.
+  const antMotion = el => {
+    const stage = el.closest('.onb-cover') || el;
+    const tilt = (x, y) => { el.style.setProperty('--ry', `${(x * 16).toFixed(1)}deg`); el.style.setProperty('--rx', `${(-y * 10).toFixed(1)}deg`); };
+    stage.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); tilt(Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 1.6))), Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height * 1.6)))); });
+    stage.addEventListener('pointerleave', () => tilt(0, 0));
+    el.addEventListener('click', () => { el.classList.remove('spin'); void el.offsetWidth; el.classList.add('spin'); haptic(); });
+    el.addEventListener('animationend', e => { if (e.animationName === 'antSpin') el.classList.remove('spin'); });
   };
+
 
   // =====================================================================
   // Bienvenida: solo la primera vez. Cuatro pasos, todos se pueden omitir.
@@ -3670,7 +3562,7 @@
   const onbHtml = () => {
     const o = ui.onb, dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
     const skip = '<button type="button" class="onb-skip" data-onb="skip">Omitir</button>';
-    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-stage"><div class="onb-ant" id="onbAnt" title="Tócala"></div></div><div class="grow"></div>
+    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-stage"><div class="onb-ant" id="onbAnt" role="img" aria-label="DOMI"><div class="ant-body"><img class="ant-img" src="img/hormiga.webp" alt="" draggable="false"></div><img class="ant-refl" src="img/hormiga-reflejo.webp" alt="" draggable="false"></div></div><div class="grow"></div>
       <h1 class="onb-big">Tu dinero.<br><span>Bajo tu</span><br>dominio<i>.</i></h1>
       <p class="onb-lede">Gastos, deudas, ahorro, tu negocio y la casa, en un solo lugar. Sin anuncios.</p>
       <div class="onb-cta"><button type="button" class="btn green" data-onb="next">Empezar</button><button type="button" class="btn" data-onb="login">Ya tengo cuenta</button></div>
@@ -3703,11 +3595,7 @@
     let el = $('#onb');
     if (!el) { el = document.createElement('div'); el.id = 'onb'; el.className = 'onb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Bienvenida a DOMI'); document.body.appendChild(el); }
     el.innerHTML = onbHtml(); el.scrollTop = 0;
-    const antEl = $('#onbAnt');
-    if (antEl) {
-      const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      mountAnt(antEl, { ink: '#1a1a1f', eye: '#050505', sclera: '#F5F5F2', pupil: '#050505', lens: '#050505', glint: '#FFFFFF', shade: { body: [[0, '#6b6b78'], [0.25, '#2e2e36'], [0.65, '#141418'], [1, '#050506']], rim: '#3BFF8A', antenna: '#5a5a66', mark: '#3BFF8A', ring: '#3D6BFF', spec: 0.5, grain: 0.28, rimX: -16, rimY: 16, rimR: 84, shadowBlur: 3.5 }, shadow: '#000000', shadowOpacity: .9, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
-    }
+    const antEl = $('#onbAnt'); if (antEl) antMotion(antEl);
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
   const showOnb = () => { ui.onb = { step: 1, name: '', currency: guessCurrency(), picks: ['gastos'], notify: true }; drawOnb(); };
