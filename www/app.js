@@ -3706,7 +3706,7 @@
     const antEl = $('#onbAnt');
     if (antEl) {
       const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      mountAnt(antEl, { ink: '#1a1a1f', eye: '#050505', sclera: '#F5F5F2', pupil: '#050505', lens: '#050505', glint: '#FFFFFF', shade: { body: [[0, '#6b6b78'], [0.25, '#2e2e36'], [0.65, '#141418'], [1, '#050506']], rim: '#3BFF8A', antenna: '#5a5a66', mark: '#3BFF8A', ring: '#3D6BFF', spec: 0.5, grain: 0.28, rimX: 6, rimY: 14, rimR: 82, shadowBlur: 3.5 }, shadow: '#000000', shadowOpacity: .9, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
+      mountAnt(antEl, { ink: '#1a1a1f', eye: '#050505', sclera: '#F5F5F2', pupil: '#050505', lens: '#050505', glint: '#FFFFFF', shade: { body: [[0, '#6b6b78'], [0.25, '#2e2e36'], [0.65, '#141418'], [1, '#050506']], rim: '#3BFF8A', antenna: '#5a5a66', mark: '#3BFF8A', ring: '#3D6BFF', spec: 0.5, grain: 0.28, rimX: -16, rimY: 16, rimR: 84, shadowBlur: 3.5 }, shadow: '#000000', shadowOpacity: .9, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
     }
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
