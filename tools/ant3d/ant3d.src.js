@@ -139,12 +139,25 @@ async function mount(container, opts = {}) {
   renderer.domElement.style.cssText = 'display:block;width:100%;height:auto;touch-action:manipulation';
 
   // Interacción
-  const ptr = { x: 0, y: 0, on: false }; let spinAt = -10, blinkAt = 1.2, blinkStart = -10, raf = 0, last = performance.now(), t = 0, alive = true;
+  const ptr = { x: 0, y: 0, on: false }, tilt = { x: 0, y: 0, on: false, b0: null }; let spinAt = -10, blinkAt = 1.2, blinkStart = -10, raf = 0, last = performance.now(), t = 0, alive = true;
   const stage = opts.stage || container;
-  const onMove = e => { const r = container.getBoundingClientRect(); ptr.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 1.4))); ptr.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height * 1.4))); ptr.on = true; };
+  const onMove = e => { if (e.pointerType !== 'mouse' && tilt.on) return; const r = container.getBoundingClientRect(); ptr.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 1.4))); ptr.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height * 1.4))); ptr.on = true; };
   const onLeave = () => { ptr.on = false; };
   const onClick = () => { spinAt = t; };
-  stage.addEventListener('pointermove', onMove); stage.addEventListener('pointerleave', onLeave); container.addEventListener('click', onClick);
+  const onTilt = e => {
+    if (e.gamma == null || e.beta == null) return;
+    if (tilt.b0 == null) tilt.b0 = e.beta;            // la posición inicial del celular es «al centro»
+    tilt.x = Math.max(-1, Math.min(1, e.gamma / 28));
+    tilt.y = Math.max(-1, Math.min(1, (e.beta - tilt.b0) / 24));
+    tilt.on = true;
+  };
+  window.addEventListener('deviceorientation', onTilt);
+  // Toque: pointerup responde al dedo aunque el navegador no genere «click»
+  let downAt = 0;
+  const onDown = () => { downAt = performance.now(); };
+  const onUp = () => { if (performance.now() - downAt < 600) onClick(); };
+  stage.addEventListener('pointermove', onMove); stage.addEventListener('pointerleave', onLeave);
+  container.addEventListener('pointerdown', onDown); container.addEventListener('pointerup', onUp);
   const onResize = () => { renderer.setSize(W(), H()); camera.aspect = W() / H(); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', onResize);
 
@@ -154,16 +167,17 @@ async function mount(container, opts = {}) {
     if (!alive) return;
     if (!container.isConnected) return destroy();
     const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
-    const live = !reduced;
+    const live = true;
     // Mirada y giro siguen al cursor; sin cursor, un vaivén lento
-    const tx = ptr.on ? ptr.x : Math.sin(t * 0.55) * 0.45, ty = ptr.on ? ptr.y : Math.sin(t * 0.37) * 0.15;
+    const src = ptr.on ? ptr : tilt.on ? tilt : null;
+    const tx = src ? src.x : Math.sin(t * 0.55) * 0.45, ty = src ? src.y : Math.sin(t * 0.37) * 0.15;
     gx += (tx - gx) * 0.08; gy += (ty - gy) * 0.08;
-    yaw += ((ptr.on ? ptr.x * 0.55 : Math.sin(t * 0.5) * 0.28) - yaw) * 0.06;
-    pitch += ((ptr.on ? ptr.y * 0.3 : 0) - pitch) * 0.06;
+    yaw += ((src ? src.x * 0.42 : Math.sin(t * 0.5) * 0.28) - yaw) * 0.08;
+    pitch += ((src ? src.y * 0.32 : 0) - pitch) * 0.08;
     let spin = 0, hop = 0; const s = (t - spinAt) / 0.9;
     if (s >= 0 && s < 1) { spin = Math.PI * 2 * ease(s); hop = Math.sin(Math.PI * s) * 0.35; }
     holder.rotation.set(pitch, yaw + spin, live ? Math.sin(t * 1.2) * 0.03 : 0);
-    holder.position.y = (live ? Math.sin(t * 1.85) * 0.07 : 0) + hop;
+    holder.position.y = (reduced ? 0 : Math.sin(t * 1.85) * 0.07) + hop;
     // Pupilas
     eyes.forEach(e => { e.look.position.set(gx * 0.07, -gy * 0.06, 0); });
     // Parpadeo (a veces doble)
@@ -177,11 +191,11 @@ async function mount(container, opts = {}) {
   };
   const destroy = () => {
     alive = false; cancelAnimationFrame(raf);
+    window.removeEventListener('deviceorientation', onTilt); container.removeEventListener('pointerdown', onDown); container.removeEventListener('pointerup', onUp);
     stage.removeEventListener('pointermove', onMove); stage.removeEventListener('pointerleave', onLeave); window.removeEventListener('resize', onResize);
     renderer.dispose(); pmrem.dispose();
   };
   raf = requestAnimationFrame(frame);
-  if (reduced) container.addEventListener('click', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); });
   return { destroy, canvas: renderer.domElement };
 }
 

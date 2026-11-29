@@ -2321,7 +2321,7 @@
   const route = () => {
     const v = location.hash.slice(1);
     // Vista previa de la bienvenida sin tocar los datos: #bienvenida
-    if (v === 'bienvenida') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); showOnb(); ui.onb.preview = true; return; }
+    if (v === 'bienvenida') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); showOnb(); ui.onb.preview = true; drawOnb(); return; }
     if (v.startsWith('unir=')) { const code = decodeURIComponent(v.slice(5)); try { localStorage.setItem(JOIN_STORE, code); } catch (e) { /* */ } history.replaceState(null, '', '#hogar'); ui.view = 'hogar'; render(); return openSheet(joinSheet(code)); }
     if (v === 'nuevo') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); return openTx(); }
     if (v === 'metas' || v === 'inversiones') { ui.pat = v; history.replaceState(null, '', '#patrimonio'); ui.view = 'patrimonio'; render(); return window.scrollTo({ top: 0 }); }
@@ -3539,16 +3539,32 @@
     document.head.appendChild(sc);
   });
   const antUpgrade3D = async el => {
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    try { if (!document.createElement('canvas').getContext('webgl2')) return; } catch (e) { return; }
+    // Diagnóstico visible solo en la vista previa (#bienvenida)
+    const status = msg => { const s = $('#antStatus'); if (s) s.textContent = msg; };
+    const t0 = performance.now();
+    try { if (!document.createElement('canvas').getContext('webgl2')) return status('3D no disponible: este navegador no tiene WebGL2'); }
+    catch (e) { return status('3D no disponible: ' + e.message); }
     const box = document.createElement('div'); box.className = 'ant-3d';
     try {
+      status('3D: cargando modelo…');
       await loadScript('vendor/hormiga-glb.js'); await loadScript('vendor/ant3d.js');
-      if (!el.isConnected || !window.DOMI3D) return;
+      if (!el.isConnected) return;
+      if (!window.DOMI3D) throw new Error('no se cargó el motor 3D');
       el.prepend(box);
-      await window.DOMI3D.mount(box, { stage: el.closest('.onb-cover') || el });
-      if (el.isConnected) el.classList.add('is-3d');
-    } catch (e) { console.warn('Hormiga 3D no disponible:', e.message); if (box.parentNode) box.parentNode.removeChild(box); }
+      const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      await window.DOMI3D.mount(box, { stage: el.closest('.onb-cover') || el, reduced });
+      if (el.isConnected) { el.classList.add('is-3d'); status(`3D activo · ${Math.round(performance.now() - t0)} ms${reduced ? ' · movimiento reducido' : ''}`); }
+    } catch (e) {
+      console.warn('Hormiga 3D no disponible:', e.message);
+      status('3D no disponible: ' + e.message);
+      if (box.parentNode) box.parentNode.removeChild(box);
+    }
+  };
+  // Sensor de movimiento: en iPhone hay que pedir permiso con un toque; en Android funciona directo
+  let motionAsked = false;
+  const askMotion = () => {
+    if (motionAsked) return; motionAsked = true;
+    try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (e) { /* sin sensor */ }
   };
   // ---------- Hormiga de cristal (portada) ----------
   // Render 3D con fondo negro (se funde con «screen»). Flota sola, se inclina hacia el dedo o el cursor y gira al tocarla.
@@ -3557,7 +3573,25 @@
     const tilt = (x, y) => { el.style.setProperty('--ry', `${(x * 16).toFixed(1)}deg`); el.style.setProperty('--rx', `${(-y * 10).toFixed(1)}deg`); };
     stage.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); tilt(Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 1.6))), Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height * 1.6)))); });
     stage.addEventListener('pointerleave', () => tilt(0, 0));
-    el.addEventListener('click', () => { el.classList.remove('spin'); void el.offsetWidth; el.classList.add('spin'); haptic(); });
+    // Inclinar el celular inclina la hormiga (imagen de respaldo; el 3D tiene su propio sensor)
+    let b0 = null;
+    const onTilt = e => {
+      if (!el.isConnected) return window.removeEventListener('deviceorientation', onTilt);
+      if (e.gamma == null || e.beta == null || el.classList.contains('is-3d')) return;
+      if (b0 == null) b0 = e.beta;
+      tilt(Math.max(-1, Math.min(1, e.gamma / 28)), Math.max(-1, Math.min(1, (e.beta - b0) / 24)));
+    };
+    window.addEventListener('deviceorientation', onTilt);
+    stage.addEventListener('pointerdown', askMotion, { once: true });
+    // Girar al tocar: pointerup responde al dedo aunque el navegador no genere «click»
+    let downAt = 0;
+    el.addEventListener('pointerdown', () => { downAt = performance.now(); });
+    el.addEventListener('pointerup', () => {
+      if (performance.now() - downAt > 600) return;
+      haptic();
+      if (el.classList.contains('is-3d')) return;   // el 3D gira por su cuenta
+      el.classList.remove('spin'); void el.offsetWidth; el.classList.add('spin');
+    });
     el.addEventListener('animationend', e => { if (e.animationName === 'antSpin') el.classList.remove('spin'); });
   };
 
@@ -3584,7 +3618,7 @@
   const onbHtml = () => {
     const o = ui.onb, dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
     const skip = '<button type="button" class="onb-skip" data-onb="skip">Omitir</button>';
-    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-stage"><div class="onb-ant" id="onbAnt" role="img" aria-label="DOMI"><div class="ant-body"><img class="ant-img" src="img/hormiga.webp" alt="" draggable="false"></div><img class="ant-refl" src="img/hormiga-reflejo.webp" alt="" draggable="false"></div></div><div class="grow"></div>
+    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-stage"><div class="onb-ant" id="onbAnt" role="img" aria-label="DOMI"><div class="ant-body"><div class="ant-float"><img class="ant-img" src="img/hormiga.webp" alt="" draggable="false"><svg class="ant-smile" viewBox="0 0 100 36" aria-hidden="true"><path d="M8 8 Q50 40 92 8" /></svg></div></div><img class="ant-refl" src="img/hormiga-reflejo.webp" alt="" draggable="false"></div></div>${o.preview ? '<p class="ant-status" id="antStatus">3D: comprobando…</p>' : ''}<div class="grow"></div>
       <h1 class="onb-big">Tu dinero.<br><span>Bajo tu</span><br>dominio<i>.</i></h1>
       <p class="onb-lede">Gastos, deudas, ahorro, tu negocio y la casa, en un solo lugar. Sin anuncios.</p>
       <div class="onb-cta"><button type="button" class="btn green" data-onb="next">Empezar</button><button type="button" class="btn" data-onb="login">Ya tengo cuenta</button></div>
