@@ -3653,8 +3653,8 @@
     el.innerHTML = onbHtml(); el.scrollTop = 0;
     document.documentElement.classList.remove('onb-pending');
     const antEl = $('#onbAnt');
-    // Se queda la imagen de cristal (el render); el modelo 3D se activa solo con ?3d para pruebas
-    if (antEl) { antMotion(antEl); if (/[?&]3d\b/.test(location.search)) antUpgrade3D(antEl); else { const st = $('#antStatus'); if (st) st.textContent = 'Hormiga de cristal'; } }
+    // La imagen de cristal aparece al instante y se funde con el modelo 3D animado (?2d la deja fija, para comparar)
+    if (antEl) { antMotion(antEl); if (!/[?&]2d\b/.test(location.search)) antUpgrade3D(antEl); else { const st = $('#antStatus'); if (st) st.textContent = 'Hormiga de cristal (fija)'; } }
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
   const showOnb = () => { ui.onb = { step: 1, name: '', currency: guessCurrency(), picks: ['gastos'], notify: true }; drawOnb(); };
