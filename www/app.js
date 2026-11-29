@@ -2321,7 +2321,7 @@
   const route = () => {
     const v = location.hash.slice(1);
     // Vista previa de la bienvenida sin tocar los datos: #bienvenida
-    if (v === 'bienvenida') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); showOnb(); ui.onb.preview = true; drawOnb(); return; }
+    if (v === 'bienvenida') { ui.view = 'inicio'; render(); if (!ui.onb) showOnb(); ui.onb.preview = true; drawOnb(); return; }
     if (v.startsWith('unir=')) { const code = decodeURIComponent(v.slice(5)); try { localStorage.setItem(JOIN_STORE, code); } catch (e) { /* */ } history.replaceState(null, '', '#hogar'); ui.view = 'hogar'; render(); return openSheet(joinSheet(code)); }
     if (v === 'nuevo') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); return openTx(); }
     if (v === 'metas' || v === 'inversiones') { ui.pat = v; history.replaceState(null, '', '#patrimonio'); ui.view = 'patrimonio'; render(); return window.scrollTo({ top: 0 }); }
@@ -3565,8 +3565,13 @@
   // Sensor de movimiento: en iPhone hay que pedir permiso con un toque; en Android funciona directo
   let motionAsked = false;
   const askMotion = () => {
-    if (motionAsked) return; motionAsked = true;
-    try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (e) { /* sin sensor */ }
+    if (motionAsked) return;
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        motionAsked = true;
+        DeviceOrientationEvent.requestPermission().then(r => { const st = $('#antStatus'); if (st && r !== 'granted') st.textContent += ' · movimiento sin permiso'; }).catch(() => { motionAsked = false; });
+      } else motionAsked = true;
+    } catch (e) { /* sin sensor */ }
   };
   // ---------- Hormiga de cristal (portada) ----------
   // Render 3D con fondo negro (se funde con «screen»). Flota sola, se inclina hacia el dedo o el cursor y gira al tocarla.
@@ -3584,7 +3589,8 @@
       tilt(Math.max(-1, Math.min(1, e.gamma / 28)), Math.max(-1, Math.min(1, (e.beta - b0) / 24)));
     };
     window.addEventListener('deviceorientation', onTilt);
-    stage.addEventListener('pointerdown', askMotion, { once: true });
+    // iPhone solo concede el permiso desde un toque completo (click / touchend)
+    stage.addEventListener('click', askMotion); stage.addEventListener('touchend', askMotion);
     // Girar al tocar: pointerup responde al dedo aunque el navegador no genere «click»
     let downAt = 0;
     el.addEventListener('pointerdown', () => { downAt = performance.now(); });
@@ -3664,6 +3670,7 @@
   // Aplica lo elegido y cierra la bienvenida
   const finishOnb = async (then) => {
     if (ui.onb && ui.onb.preview) {   // vista previa: solo se cierra, no cambia nada
+      history.replaceState(null, '', '#inicio');
       const box = $('#onb'); if (box) box.classList.add('out');
       setTimeout(() => { if (box && box.parentNode) box.parentNode.removeChild(box); }, 260);
       $$('.app, #tabbar').forEach(x => { x.inert = false; }); ui.onb = null; render();

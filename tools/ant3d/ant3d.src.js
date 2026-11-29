@@ -52,7 +52,9 @@ async function mount(container, opts = {}) {
   });
   // Aros y antenas: cristal sin transmisión para que se vean también dentro del cuerpo de vidrio
   const rimGlass = new THREE.MeshPhysicalMaterial({ color: 0x9fe6ff, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.4, iridescenceThicknessRange: [150, 650], transparent: true, opacity: 0.32, emissive: 0x2a6bff, emissiveIntensity: 0.5, envMapIntensity: 1.8, depthWrite: false });
-  const fresnelMat = (power, strength, opacity) => new THREE.ShaderMaterial({
+  const fresnels = [];
+  const fresnelMat = (power, strength, opacity) => { const m = fresnelMatRaw(power, strength, opacity); fresnels.push(m); return m; };
+  const fresnelMatRaw = (power, strength, opacity) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
     uniforms: { p: { value: power }, k: { value: strength }, o: { value: opacity } },
     vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }',
@@ -151,6 +153,14 @@ async function mount(container, opts = {}) {
   root.children.forEach(o => o.position.sub(mid));
   const holder = new THREE.Group(); root.scale.set(1.2, 0.95, 1); holder.add(root); scene.add(holder);
 
+  let shaderFailed = false;
+  renderer.debug.checkShaderErrors = true;
+  renderer.debug.onShaderError = () => { shaderFailed = true; };
+  const safeBasic = () => new THREE.MeshBasicMaterial({ color: 0x5fd8ff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false });
+  const swapFresnels = () => { scene.traverse(o => { if (o.isMesh && fresnels.includes(o.material)) o.material = safeBasic(); }); };
+  try { renderer.compile(scene, camera); } catch (e) { shaderFailed = true; }
+  if (shaderFailed) { swapFresnels(); shaderFailed = false; try { renderer.compile(scene, camera); } catch (e) { /* */ } }
+  if (shaderFailed) throw new Error('el equipo no pudo compilar los materiales 3D');
   container.appendChild(renderer.domElement);
   renderer.domElement.style.cssText = 'display:block;width:100%;height:auto;touch-action:manipulation';
 
