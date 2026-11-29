@@ -3555,7 +3555,7 @@
       const defs = mk('defs', {}); svg.insertBefore(defs, svg.firstChild);
       const grad = (tag, key, attrs, stops) => { const ge = mk(tag, { id: id + key, ...attrs }, defs); stops.forEach(([off, col, op]) => mk('stop', { offset: off, 'stop-color': col, 'stop-opacity': op ?? 1 }, ge)); return `url(#${id + key})`; };
       head.setAttribute('fill', grad('radialGradient', 'b', { cx: -20, cy: -30, r: 100, fx: -26, fy: -38, gradientUnits: 'userSpaceOnUse' }, S.body));
-      const rim = mk('path', { d: HEAD_D, fill: grad('radialGradient', 'r', { cx: -12, cy: -16, r: 84, gradientUnits: 'userSpaceOnUse' }, [[0.7, S.rim, 0], [0.93, S.rim, 0.35], [1, S.rim, 0.9]]) }, g);
+      const rim = mk('path', { d: HEAD_D, fill: grad('radialGradient', 'r', { cx: S.rimX ?? -12, cy: S.rimY ?? -16, r: S.rimR ?? 84, gradientUnits: 'userSpaceOnUse' }, [[0.7, S.rim, 0], [0.93, S.rim, 0.35], [1, S.rim, 0.9]]) }, g);
       let grainFill = 'none';
       try {
         const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'), im = x.createImageData(96, 96);
@@ -3569,6 +3569,7 @@
       const spec = mk('ellipse', { cx: -26, cy: -36, rx: 20, ry: 11, transform: 'rotate(-32 -26 -36)', fill: grad('radialGradient', 's', {}, [[0, '#ffffff', S.spec ?? 0.8], [1, '#ffffff', 0]]) }, g);
       [rim, grain, spec].forEach(n => g.insertBefore(n, mark));
       if (S.mark) mark.setAttribute('fill', S.mark);
+      if (S.shadowBlur) { const f = mk('filter', { id: id + 'sb', x: '-50%', y: '-200%', width: '200%', height: '500%' }, defs); mk('feGaussianBlur', { stdDeviation: S.shadowBlur }, f); shadow.setAttribute('filter', `url(#${id}sb)`); shadow.setAttribute('ry', 9); }
       ants.forEach(a => a.p.setAttribute('stroke', S.antenna || o.ink));
       const scl = grad('radialGradient', 'e', { cx: 0.4, cy: 0.35, r: 0.75 }, [[0, '#ffffff'], [0.7, o.sclera], [1, '#bdbdb8']]);
       eyes.forEach(e => e[0].setAttribute('fill', scl));
@@ -3669,7 +3670,7 @@
   const onbHtml = () => {
     const o = ui.onb, dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
     const skip = '<button type="button" class="onb-skip" data-onb="skip">Omitir</button>';
-    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-ant" id="onbAnt" title="Tócala"></div><div class="grow"></div>
+    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-stage"><div class="onb-ant" id="onbAnt" title="Tócala"></div></div><div class="grow"></div>
       <h1 class="onb-big">Tu dinero.<br><span>Bajo tu</span><br>dominio<i>.</i></h1>
       <p class="onb-lede">Gastos, deudas, ahorro, tu negocio y la casa, en un solo lugar. Sin anuncios.</p>
       <div class="onb-cta"><button type="button" class="btn green" data-onb="next">Empezar</button><button type="button" class="btn" data-onb="login">Ya tengo cuenta</button></div>
@@ -3705,7 +3706,7 @@
     const antEl = $('#onbAnt');
     if (antEl) {
       const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      mountAnt(antEl, { ink: '#1a1a1f', eye: '#050505', sclera: '#F5F5F2', pupil: '#050505', lens: '#050505', glint: '#FFFFFF', shade: { body: [[0, '#6b6b78'], [0.25, '#2e2e36'], [0.65, '#141418'], [1, '#050506']], rim: '#3BFF8A', antenna: '#5a5a66', mark: '#3BFF8A', ring: '#3D6BFF', spec: 0.5, grain: 0.28 }, shadow: '#3D6BFF', shadowOpacity: .55, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
+      mountAnt(antEl, { ink: '#1a1a1f', eye: '#050505', sclera: '#F5F5F2', pupil: '#050505', lens: '#050505', glint: '#FFFFFF', shade: { body: [[0, '#6b6b78'], [0.25, '#2e2e36'], [0.65, '#141418'], [1, '#050506']], rim: '#3BFF8A', antenna: '#5a5a66', mark: '#3BFF8A', ring: '#3D6BFF', spec: 0.5, grain: 0.28, rimX: 6, rimY: 14, rimR: 82, shadowBlur: 3.5 }, shadow: '#000000', shadowOpacity: .9, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
     }
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
