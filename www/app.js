@@ -203,6 +203,8 @@
     { id: 'otra-inv', name: 'Otra', icon: 'dots', color: '#3a3a3e' }
   ];
   const invType = id => INV_TYPES.find(t => t.id === id) || INV_TYPES.at(-1);
+  // Almacenamiento: cifrado cuando el bloqueo con PIN está activo (vault.js)
+  const kv = window.DOMIStore, vault = window.DOMIVault;
   // ---------- Datos que no son de fiar ----------
   // Lo guardado, lo importado y lo que llega por sincronización u hogar pasa por aquí. Solo el texto libre
   // (que siempre se muestra con esc) conserva signos; en lo demás se quitan los que permiten inyectar HTML.
@@ -229,7 +231,7 @@
   };
   const load = () => {
     try {
-      const s = sanitize(JSON.parse(localStorage.getItem(STORE) || localStorage.getItem(LEGACY_STORE)));
+      const s = sanitize(JSON.parse(kv.getItem(STORE) || kv.getItem(LEGACY_STORE)));
       if (s && Array.isArray(s.tx)) return { ...blank(), ...s, settings: { ...blank().settings, ...s.settings } };
     } catch (e) { /* sin almacenamiento disponible */ }
     return blank();
@@ -238,7 +240,7 @@
   if (!state.settings.since) state.settings.since = iso(new Date());   // fecha de inicio de uso (para el primer recordatorio)
   let afterSave = () => {};   // la sincronización se engancha aquí
   const save = () => {
-    try { localStorage.setItem(STORE, JSON.stringify(state)); afterSave(); return true; }
+    try { kv.setItem(STORE, JSON.stringify(state)); kv.setItem('domi.boot', JSON.stringify({ theme: state.settings.theme })); afterSave(); return true; }
     catch (e) { toast('No hay espacio suficiente. Elimina algunos recibos o exporta un respaldo.'); return false; }
   };
 
@@ -546,9 +548,20 @@
   // Un solo aviso a la vez: instalar primero (protege los datos en iPhone), luego respaldo
   const noticeBanner = () => installBanner() || backupBanner();
 
-  const doBackup = async () => {
-    const name = `domi-respaldo-${today()}.json`, json = JSON.stringify(state, null, 2);
-    const mark = () => { state.settings.lastBackup = today(); state.settings.backupSnooze = null; save(); render(); toast('Respaldo listo. Te recordaremos en un mes.'); };
+  const BACKUP_TAG = 'respaldo-protegido';
+  const doBackup = () => openSheet(`${sheetHead('Respaldar')}
+    <form id="backupForm" autocomplete="off">
+      <p class="lede" style="margin:-6px 0 6px">Protege el archivo con una contraseña. Sin ella nadie puede abrirlo, tampoco tú.</p>
+      <label><span class="field-label">Contraseña del respaldo</span><input class="input" type="password" name="pass" minlength="8" required autocomplete="new-password" placeholder="Mínimo 8 caracteres"></label>
+      <label><span class="field-label">Repite la contraseña</span><input class="input" type="password" name="pass2" minlength="8" required autocomplete="new-password"></label>
+      <p class="sync-err" id="backupErr" role="alert"></p>
+      <div class="sheet-actions"><button class="btn green">Proteger respaldo</button></div>
+      <p class="inv-note" style="text-align:center"><button type="button" class="link" data-action="backup-plain">Guardar sin contraseña (cualquiera podrá leerlo)</button></p>
+    </form>`);
+  // Debe llamarse desde un toque: el menú de compartir del celular lo exige
+  const deliverBackup = async json => {
+    const name = `domi-respaldo-${today()}.json`;
+    const mark = () => { state.settings.lastBackup = today(); state.settings.backupSnooze = null; ui.backupFile = null; save(); closeSheet(); render(); toast('Respaldo listo. Te recordaremos en un mes.'); };
     // En el celular: menú de compartir para guardarlo directo en iCloud Drive, Google Drive, etc.
     if (!isNative && platform !== 'desktop' && navigator.canShare) {
       try {
@@ -557,6 +570,82 @@
       } catch (err) { if (err && err.name === 'AbortError') return; /* si falla, se descarga */ }
     }
     download(name, json, 'application/json'); mark();
+  };
+  const submitBackup = async f => {
+    const err = $('#backupErr'), btn = f.querySelector('.btn.green');
+    if (f.pass.value.length < 8) { err.textContent = 'Usa al menos 8 caracteres.'; return; }
+    if (f.pass.value !== f.pass2.value) { err.textContent = 'Las contraseñas no coinciden.'; return; }
+    btn.disabled = true; btn.textContent = 'Cifrando…';
+    try {
+      ui.backupFile = JSON.stringify({ domi: BACKUP_TAG, v: 1, ...(await vault.protect(JSON.stringify(state), f.pass.value)) });
+      openSheet(`${sheetHead('Respaldo protegido')}<p class="lede" style="margin:-6px 0 14px">Guárdalo en un lugar seguro y no olvides la contraseña.</p>
+        <div class="sheet-actions"><button type="button" class="btn green" data-action="backup-save">${icon('download')}Guardar archivo</button></div>`);
+    } catch (e) { err.textContent = 'No se pudo cifrar el respaldo.'; btn.disabled = false; btn.textContent = 'Proteger respaldo'; }
+  };
+  const applyBackup = raw => {
+    const data = sanitize(raw);
+    if (!data || !Array.isArray(data.tx)) throw new Error('formato');
+    if (!confirm(`Se importarán ${data.tx.length} movimientos y reemplazarán los actuales. ¿Continuar?`)) return false;
+    state = { ...blank(), ...data, settings: { ...blank().settings, ...data.settings } };
+    document.documentElement.dataset.theme = state.settings.theme;
+    save(); render(); toast('Respaldo restaurado'); return true;
+  };
+  const submitRestore = async f => {
+    const err = $('#restoreErr'), btn = f.querySelector('.btn.green');
+    btn.disabled = true; btn.textContent = 'Abriendo…';
+    try {
+      const data = JSON.parse(await vault.reveal(ui.restoreBox, f.pass.value));
+      if (applyBackup(data)) { ui.restoreBox = null; closeSheet(); } else { btn.disabled = false; btn.textContent = 'Restaurar'; }
+    } catch (e) { err.textContent = 'Contraseña incorrecta o archivo dañado.'; btn.disabled = false; btn.textContent = 'Restaurar'; }
+  };
+
+  // ---------- Bloqueo con PIN ----------
+  const pinSheet = () => {
+    const on = vault.enabled;
+    return `${sheetHead(on ? 'Quitar bloqueo' : 'Bloquear con PIN')}
+    <form id="pinForm" autocomplete="off">
+      <p class="lede" style="margin:-6px 0 6px">${on ? 'Escribe tu PIN. Tus datos volverán a guardarse sin cifrar en este dispositivo.' : 'DOMI pedirá este PIN al abrirse y cifrará lo guardado en este dispositivo. Usa 6 o más caracteres; mientras más largo, más seguro.'}</p>
+      <label><span class="field-label">PIN</span><input class="input" type="password" name="pin" minlength="${vault.MIN}" required autocomplete="${on ? 'current-password' : 'new-password'}"></label>
+      ${on ? '' : `<label><span class="field-label">Repite el PIN</span><input class="input" type="password" name="pin2" minlength="${vault.MIN}" required autocomplete="new-password"></label>
+      <div class="toggle-row note-row warn-row"><span><b>Si lo olvidas, no hay forma de recuperarlo</b><small>Tendrás que borrar los datos de este dispositivo y restaurar un respaldo o entrar a tu cuenta.</small></span></div>`}
+      <p class="sync-err" id="pinErr" role="alert"></p>
+      <div class="sheet-actions"><button class="btn green">${on ? 'Quitar bloqueo' : 'Activar bloqueo'}</button></div>
+    </form>`;
+  };
+  const submitPin = async f => {
+    const err = $('#pinErr'), btn = f.querySelector('.btn.green'), on = vault.enabled, label = btn.textContent;
+    err.textContent = '';
+    if (!on && f.pin.value !== f.pin2.value) { err.textContent = 'Los PIN no coinciden.'; return; }
+    btn.disabled = true; btn.textContent = on ? 'Abriendo…' : 'Cifrando…';
+    try {
+      if (on) await vault.disable(f.pin.value); else { save(); await vault.enable(f.pin.value); }
+      closeSheet(); render(); toast(on ? 'Bloqueo desactivado' : 'Listo: DOMI quedó protegida con tu PIN');
+    } catch (e) { err.textContent = e.message || 'No se pudo completar.'; btn.disabled = false; btn.textContent = label; }
+  };
+
+  // ---------- Eliminar la cuenta ----------
+  const deleteAccountSheet = () => `${sheetHead('Eliminar mi cuenta')}
+    <form id="deleteForm" autocomplete="off">
+      <p class="lede" style="margin:-6px 0 6px">Se borran para siempre tu cuenta <b>${esc(sync.email)}</b> y la copia en la nube. Si creaste un hogar compartido, también se elimina para los demás. Lo que está en este dispositivo se queda.</p>
+      <label><span class="field-label">Tu contraseña</span><input class="input" type="password" name="password" required autocomplete="current-password"></label>
+      <label><span class="field-label">Escribe ELIMINAR para confirmar</span><input class="input" name="word" required autocapitalize="characters" spellcheck="false"></label>
+      <p class="sync-err" id="deleteErr" role="alert"></p>
+      <div class="sheet-actions"><button class="btn danger">Eliminar mi cuenta</button></div>
+    </form>`;
+  const submitDelete = async f => {
+    const err = $('#deleteErr'), btn = f.querySelector('.btn.danger');
+    err.textContent = '';
+    if (f.word.value.trim().toUpperCase() !== 'ELIMINAR') { err.textContent = 'Escribe ELIMINAR para confirmar.'; return; }
+    btn.disabled = true; btn.textContent = 'Eliminando…';
+    try {
+      const db = await client(), email = sync.email, uidNow = sync.userId;
+      const { data, error } = await db.auth.signInWithPassword({ email, password: await accessSecret(email, f.password.value) });
+      if (error || data.user.id !== uidNow) throw new Error('La contraseña no es correcta o no hay conexión.');
+      const r = await db.rpc('domi_delete_account');
+      if (r.error) throw new Error('No se pudo eliminar la cuenta. Inténtalo más tarde o escríbenos.');
+      if (homeLinked()) await homeUnlinkLocal();
+      await signOut(); closeSheet(); render(); toast('Tu cuenta y la copia en la nube se eliminaron');
+    } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = 'Eliminar mi cuenta'; }
   };
 
   const haptic = (p = 12) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* iOS no soporta vibración web */ } };
@@ -1672,6 +1761,12 @@
         <div class="set-row"><div><div class="label">Modo oscuro</div><div class="hint">Negro profundo o blanco editorial</div></div><button class="switch" role="switch" aria-checked="${s.theme === 'dark'}" data-action="theme" aria-label="Modo oscuro"></button></div>
         <div class="set-row"><div><div class="label">App DOMI</div><div class="hint">${standalone ? 'Instalada en este dispositivo' : platform === 'ios' ? 'iPhone · Safari → Compartir → Agregar a inicio' : platform === 'android' ? 'Android · descarga la app o instálala desde Chrome' : 'Disponible para Mac, Windows, Android e iPhone'}</div></div>${standalone ? '<span class="tag">INSTALADA</span>' : '<button class="btn sm" data-action="install-show">Cómo instalar</button>'}</div>
       </div></section>
+      <section class="card"><h2 class="h2" style="margin-bottom:6px">Seguridad y privacidad</h2><div class="set-list">
+        <div class="set-row"><div><div class="label">Bloqueo con PIN</div><div class="hint">${vault.enabled ? 'Activo · tus datos están cifrados en este dispositivo' : 'Pide un PIN al abrir y cifra lo guardado aquí'}</div></div><button class="btn sm" data-action="pin">${vault.enabled ? 'Quitar' : 'Activar'}</button></div>
+        ${vault.enabled ? '<div class="set-row"><div><div class="label">Bloquear ahora</div><div class="hint">También se bloquea tras 2 minutos fuera de la app</div></div><button class="btn sm" data-action="lock-now">Bloquear</button></div>' : ''}
+        <div class="set-row"><div><div class="label">Aviso de privacidad</div><div class="hint">Qué guarda DOMI y cómo lo protege</div></div><a class="btn sm" href="https://aloshkagarcia-designer.github.io/DOMI-/privacidad.html" target="_blank" rel="noopener">Ver</a></div>
+        ${sync ? '<div class="set-row"><div><div class="label" style="color:var(--danger)">Eliminar mi cuenta</div><div class="hint">Borra tu cuenta y la copia en la nube</div></div><button class="btn sm danger" data-action="account-delete">Eliminar</button></div>' : ''}
+      </div></section>
       <section class="card"><h2 class="h2" style="margin-bottom:6px">Datos</h2><div class="set-list">
         <div class="set-row"><div><div class="label">Reporte CSV</div><div class="hint">Abre en Excel o Google Sheets</div></div><button class="btn sm" data-action="export-csv">${icon('download')}CSV</button></div>
         <div class="set-row"><div><div class="label">Respaldo completo</div><div class="hint">${s.lastBackup ? `Último: ${daysSince(s.lastBackup) === 0 ? 'hoy' : daysSince(s.lastBackup) === 1 ? 'ayer' : `hace ${daysSince(s.lastBackup)} días`}` : 'Nunca has respaldado'} · ${state.tx.length} movimientos · ${kb} KB</div></div><button class="btn sm ${s.lastBackup && daysSince(s.lastBackup) < 30 ? '' : 'green'}" data-action="export-json">${icon('download')}Respaldar</button></div>
@@ -2346,7 +2441,7 @@
     const v = location.hash.slice(1);
     // Vista previa de la bienvenida sin tocar los datos: #bienvenida
     if (v === 'bienvenida') { ui.view = 'inicio'; render(); if (!ui.onb) showOnb(); ui.onb.preview = true; drawOnb(); return; }
-    if (v.startsWith('unir=')) { const code = decodeURIComponent(v.slice(5)); try { localStorage.setItem(JOIN_STORE, code); } catch (e) { /* */ } history.replaceState(null, '', '#hogar'); ui.view = 'hogar'; render(); return openSheet(joinSheet(code)); }
+    if (v.startsWith('unir=')) { const code = decodeURIComponent(v.slice(5)); try { kv.setItem(JOIN_STORE, code); } catch (e) { /* */ } history.replaceState(null, '', '#hogar'); ui.view = 'hogar'; render(); return openSheet(joinSheet(code)); }
     if (v === 'nuevo') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); return openTx(); }
     if (v === 'metas' || v === 'inversiones') { ui.pat = v; history.replaceState(null, '', '#patrimonio'); ui.view = 'patrimonio'; render(); return window.scrollTo({ top: 0 }); }
     ui.view = VIEWS[v] ? v : 'inicio';
@@ -2469,6 +2564,13 @@
         save(); return render();
       case 'export-csv': return exportCSV();
       case 'export-json': return doBackup();
+      case 'backup-plain':
+        if (!confirm('El archivo se podrá leer sin contraseña. ¿Guardarlo así?')) return;
+        return deliverBackup(JSON.stringify(state, null, 2));
+      case 'backup-save': return ui.backupFile ? deliverBackup(ui.backupFile) : doBackup();
+      case 'pin': return openSheet(pinSheet());
+      case 'lock-now': return vault.lockNow();
+      case 'account-delete': return sync ? openSheet(deleteAccountSheet()) : null;
       case 'backup-later': state.settings.backupSnooze = addDays(7); save(); render(); return toast('Te lo recordamos en 7 días');
       case 'backup-toggle': state.settings.backupReminder = state.settings.backupReminder === false; save(); return render();
       case 'import': return $('#importInput').click();
@@ -2574,7 +2676,7 @@
         window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); return;
       }
       case 'home-invite-copy': try { await navigator.clipboard.writeText(inviteText()); toast('Invitación copiada'); } catch (e) { toast('No se pudo copiar. Mantén presionado el código para copiarlo.'); } return;
-      case 'home-join': { let pj = ''; try { pj = localStorage.getItem(JOIN_STORE) || ''; } catch (e) { /* */ } return openSheet(joinSheet(pj)); }
+      case 'home-join': { let pj = ''; try { pj = kv.getItem(JOIN_STORE) || ''; } catch (e) { /* */ } return openSheet(joinSheet(pj)); }
       case 'home-who': return openSheet(whoSheet());
       case 'home-del': {
         if (homeLinked()) {
@@ -2651,18 +2753,22 @@
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     try {
-      const data = sanitize(JSON.parse(await f.text()));
-      if (!Array.isArray(data.tx)) throw new Error('formato');
-      if (!confirm(`Se importarán ${data.tx.length} movimientos y reemplazarán los actuales. ¿Continuar?`)) return;
-      state = { ...blank(), ...data, settings: { ...blank().settings, ...data.settings } };
-      document.documentElement.dataset.theme = state.settings.theme;
-      save(); render(); toast('Respaldo restaurado');
+      const raw = JSON.parse(await f.text());
+      if (raw && raw.domi === BACKUP_TAG) {
+        ui.restoreBox = raw;
+        return openSheet(`${sheetHead('Respaldo protegido')}<form id="restoreForm" autocomplete="off">
+          <label><span class="field-label">Contraseña del respaldo</span><input class="input" type="password" name="pass" required autocomplete="current-password"></label>
+          <p class="sync-err" id="restoreErr" role="alert"></p><div class="sheet-actions"><button class="btn green">Restaurar</button></div></form>`);
+      }
+      applyBackup(raw);
     } catch { toast('Archivo no válido'); }
   });
 
   document.addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target;
+    const secure = { backupForm: submitBackup, restoreForm: submitRestore, pinForm: submitPin, deleteForm: submitDelete }[f.getAttribute('id')];
+    if (secure) return secure(f);
     if (f.id === 'bizForm') {
       const name = f.name.value.trim(), pct = parseAmount(f.pct.value);
       if (!name) { f.name.focus(); return toast('Escribe el nombre de tu negocio'); }
@@ -2982,8 +3088,8 @@
   const webNotifs = list => {
     webTimers.forEach(clearTimeout); webTimers = [];
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    let shown = {}; try { shown = JSON.parse(localStorage.getItem(NOTIF_SHOWN)) || {}; } catch (e) { /* */ }
-    const mark = id => { shown[id] = Date.now(); try { localStorage.setItem(NOTIF_SHOWN, JSON.stringify(shown)); } catch (e) { /* */ } };
+    let shown = {}; try { shown = JSON.parse(kv.getItem(NOTIF_SHOWN)) || {}; } catch (e) { /* */ }
+    const mark = id => { shown[id] = Date.now(); try { kv.setItem(NOTIF_SHOWN, JSON.stringify(shown)); } catch (e) { /* */ } };
     const now = Date.now();
     list.forEach(r => {
       if (shown[r.id]) return;
@@ -3068,8 +3174,8 @@
   const SB_URL = 'https://bguijahniuyaewnxuwih.supabase.co';
   const SB_KEY = 'sb_publishable_c8h7zodkNJw9aZSP2_CcDw_9g19PzHh';
   const SYNC_STORE = 'domi.sync.v1';
-  let sync = (() => { try { return JSON.parse(localStorage.getItem(SYNC_STORE)) || null; } catch (e) { return null; } })();
-  const saveSync = () => { try { if (sync) localStorage.setItem(SYNC_STORE, JSON.stringify(sync)); else localStorage.removeItem(SYNC_STORE); } catch (e) { /* sin almacenamiento */ } };
+  let sync = (() => { try { return JSON.parse(kv.getItem(SYNC_STORE)) || null; } catch (e) { return null; } })();
+  const saveSync = () => { try { if (sync) kv.setItem(SYNC_STORE, JSON.stringify(sync)); else kv.removeItem(SYNC_STORE); } catch (e) { /* sin almacenamiento */ } };
   let sb = null, cryptoKey = null, channel = null, applyingRemote = false;
   const syncState = { status: sync ? 'syncing' : 'off', at: null, error: '' };
 
@@ -3094,7 +3200,7 @@
   const client = async () => {
     if (sb) return sb;
     await loadSupabase();
-    sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'domi-auth', detectSessionInUrl: false } });
+    sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'domi-auth', storage: kv, detectSessionInUrl: false } });
     return sb;
   };
 
@@ -3230,8 +3336,8 @@
   // - A cada integrante le cuenta como gasto solo su parte, calculada en su propio dispositivo.
   // =====================================================================
   const HOME_STORE = 'domi.home.v1', JOIN_STORE = 'domi.join';
-  let hsync = (() => { try { return JSON.parse(localStorage.getItem(HOME_STORE)) || {}; } catch (e) { return {}; } })();
-  const saveHsync = () => { try { localStorage.setItem(HOME_STORE, JSON.stringify(hsync)); } catch (e) { /* sin almacenamiento */ } };
+  let hsync = (() => { try { return JSON.parse(kv.getItem(HOME_STORE)) || {}; } catch (e) { return {}; } })();
+  const saveHsync = () => { try { kv.setItem(HOME_STORE, JSON.stringify(hsync)); } catch (e) { /* sin almacenamiento */ } };
   let homeKey = null, homeKeyFor = '', homeChannel = null;
   const homeLinked = () => !!(state.household && state.household.homeId);
   const homeReady = () => !!(sync && cryptoKey && homeLinked() && state.household.key);
@@ -3414,7 +3520,7 @@
     if (!data) throw new Error('La invitación no es válida o el hogar ya no existe.');
     if (state.household && state.household.homeId !== inv.homeId) state.tx.forEach(t => { if (t.home) delete t.home; });
     if (!state.household || state.household.homeId !== inv.homeId) state.household = { homeId: inv.homeId, key: inv.key, owner: null, name: 'Hogar', mode: 'equal', members: [], settles: [] };
-    try { localStorage.removeItem(JOIN_STORE); } catch (e) { /* */ }
+    try { kv.removeItem(JOIN_STORE); } catch (e) { /* */ }
     await homeDisconnect();
     hsync = { homeId: inv.homeId, known: {}, since: '' }; saveHsync();
     save();
@@ -3543,7 +3649,7 @@
       if (mode === 'signup') await createAccount(email, pass, 'merge');
       else await signIn(email, pass, ui.syncMode === 'replace' ? 'replace' : 'merge');
       haptic(); closeSheet(); ui.syncMode = null;
-      let pj = null; try { pj = localStorage.getItem(JOIN_STORE); } catch (e2) { /* */ }
+      let pj = null; try { pj = kv.getItem(JOIN_STORE); } catch (e2) { /* */ }
       if (pj && !homeLinked()) { location.hash = 'hogar'; render(); toast('Sesión iniciada. Ahora únete al hogar.'); return openSheet(joinSheet(pj)); }
       location.hash = 'ajustes'; render();
       toast(mode === 'signup' ? 'Cuenta creada. Tus datos ya se sincronizan.' : 'Listo. Tus datos están sincronizados.');
@@ -3643,8 +3749,8 @@
   };
   // Quien ya usaba DOMI no ve la bienvenida
   if (state.settings.onboarded === undefined) {
-    let hadSync = false; try { hadSync = !!localStorage.getItem('domi.sync.v1'); } catch (e) { /* */ }
-    if (state.tx.length || state.goals.length || state.settings.name || hadSync) { state.settings.onboarded = true; try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* */ } }
+    let hadSync = false; try { hadSync = !!kv.getItem('domi.sync.v1'); } catch (e) { /* */ }
+    if (state.tx.length || state.goals.length || state.settings.name || hadSync) { state.settings.onboarded = true; try { kv.setItem(STORE, JSON.stringify(state)); } catch (e) { /* */ } }
   }
   // Cara de la hormiga (en píxeles de la imagen, 527×617): ojos que miran y parpadean, y gestos de la boca
   const ANT_FACE = `<svg class="ant-face" viewBox="0 0 527 617" aria-hidden="true"><defs><radialGradient id="antW" cx=".5" cy=".4" r=".62"><stop offset=".6" stop-color="#fbfbfd"/><stop offset="1" stop-color="#c6c9d8"/></radialGradient><linearGradient id="antL" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#dce9ff"/><stop offset=".55" stop-color="#9dbcff"/><stop offset="1" stop-color="#8fe6d4"/></linearGradient>${[147, 374].map((x, i) => `<clipPath id="antE${i}"><ellipse cx="${x}" cy="412" rx="68" ry="75.5"/></clipPath>`).join('')}</defs>${[147, 374].map((x, i) => `<g class="af-eye" style="transform-origin:${x}px 412px"><ellipse cx="${x}" cy="412" rx="68" ry="75.5" fill="url(#antW)"/><g clip-path="url(#antE${i})"><g class="af-pupil"><circle cx="${x + (i ? -1 : 4)}" cy="412" r="38.5" fill="#030305"/><circle cx="${x + (i ? 15 : 20)}" cy="399" r="11.5" fill="#fff"/></g><g class="af-lid"><path d="M${x - 80} 250H${x + 80}V474Q${x} 512 ${x - 80} 474Z" fill="url(#antL)" stroke="#2b3f78" stroke-width="5"/></g><g class="af-cheek"><path d="M${x - 80} 600H${x + 80}V500Q${x} 450 ${x - 80} 500Z" fill="url(#antL)" stroke="#2b3f78" stroke-width="5"/></g></g></g>`).join('')}<g class="af-mouth af-smile"><path d="M203 493Q262 539 321 493" fill="none" stroke="#03060f" stroke-width="10" stroke-linecap="round"/></g><g class="af-mouth af-oh"><ellipse cx="262" cy="513" rx="15" ry="19" fill="#03060f"/></g><g class="af-mouth af-grin"><path d="M210 495Q262 507 314 495Q304 543 262 543Q220 543 210 495Z" fill="#03060f"/></g></svg>`;
@@ -3743,6 +3849,7 @@
   };
 
   // ---------- Arranque ----------
+  vault.onError = () => toast('No hay espacio suficiente. Elimina algunos recibos o exporta un respaldo.');
   // Pide al sistema que no borre los datos de DOMI para liberar espacio
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* no soportado */ }
   runRecurring();

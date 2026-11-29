@@ -1213,3 +1213,13 @@ dialog.sheet:focus, dialog.sheet:focus-visible, .sheet-inner:focus { outline: no
 @media (orientation: landscape) and (min-width: 640px) and (max-height: 500px) { .onb-body.onb-cover { padding-top: 12px; padding-bottom: 12px; } .onb-cover .onb-big { font-size: 34px; } .onb-cover .onb-lede { margin-top: 8px; font-size: 14px; } .onb-cover .onb-cta { margin-top: 14px; gap: 8px; } .onb-cover .onb-priv { margin-top: 8px; } }
 /* Mientras carga la bienvenida, la app no se asoma */
 html.onb-pending body::after { content: ""; position: fixed; inset: 0; z-index: 199; background: #050505; }
+
+/* ---------- Pantalla de bloqueo ---------- */
+.lock { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; overflow-y: auto; padding: 24px; background: var(--bg); color: var(--text); }
+.lock-box { display: grid; gap: 12px; width: min(340px, 100%); text-align: center; justify-items: stretch; }
+.lock-box img { justify-self: center; }
+.lock-box h1 { font-family: var(--font-display); font-size: 24px; letter-spacing: -.03em; margin: 6px 0 0; }
+.lock-box p { margin: 0; color: var(--muted); font-size: 14px; }
+.lock-box .input { height: 54px; text-align: center; font-size: 20px; }
+.lock-box .lock-err { color: var(--danger); min-height: 18px; }
+.lock-forgot { padding: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
