@@ -1,6 +1,6 @@
 // DOMI — service worker: funciona sin conexión
-const CACHE = 'domi-v40';
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'icon.svg', 'manifest.webmanifest', 'fonts.css', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-600-normal.woff2', 'fonts/inter-tight-latin-700-normal.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'domi-v43';
+const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'ant25d.js', 'img/hormiga.webp', 'img/hormiga-reflejo.webp', 'icon.svg', 'manifest.webmanifest', 'fonts.css', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-600-normal.woff2', 'fonts/inter-tight-latin-700-normal.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

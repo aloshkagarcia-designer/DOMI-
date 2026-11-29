@@ -3622,10 +3622,12 @@
     let hadSync = false; try { hadSync = !!localStorage.getItem('domi.sync.v1'); } catch (e) { /* */ }
     if (state.tx.length || state.goals.length || state.settings.name || hadSync) { state.settings.onboarded = true; try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* */ } }
   }
+  // Cara de la hormiga (en píxeles de la imagen, 527×617): ojos que miran y parpadean, y gestos de la boca
+  const ANT_FACE = `<svg class="ant-face" viewBox="0 0 527 617" aria-hidden="true"><defs><radialGradient id="antW" cx=".5" cy=".4" r=".62"><stop offset=".6" stop-color="#fbfbfd"/><stop offset="1" stop-color="#c6c9d8"/></radialGradient><linearGradient id="antL" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#dce9ff"/><stop offset=".55" stop-color="#9dbcff"/><stop offset="1" stop-color="#8fe6d4"/></linearGradient>${[147, 374].map((x, i) => `<clipPath id="antE${i}"><ellipse cx="${x}" cy="412" rx="68" ry="75.5"/></clipPath>`).join('')}</defs>${[147, 374].map((x, i) => `<g class="af-eye" style="transform-origin:${x}px 412px"><ellipse cx="${x}" cy="412" rx="68" ry="75.5" fill="url(#antW)"/><g clip-path="url(#antE${i})"><g class="af-pupil"><circle cx="${x + (i ? -1 : 4)}" cy="412" r="38.5" fill="#030305"/><circle cx="${x + (i ? 15 : 20)}" cy="399" r="11.5" fill="#fff"/></g><g class="af-lid"><path d="M${x - 80} 250H${x + 80}V474Q${x} 512 ${x - 80} 474Z" fill="url(#antL)" stroke="#2b3f78" stroke-width="5"/></g><g class="af-cheek"><path d="M${x - 80} 600H${x + 80}V500Q${x} 450 ${x - 80} 500Z" fill="url(#antL)" stroke="#2b3f78" stroke-width="5"/></g></g></g>`).join('')}<g class="af-mouth af-smile"><path d="M203 493Q262 539 321 493" fill="none" stroke="#03060f" stroke-width="10" stroke-linecap="round"/></g><g class="af-mouth af-oh"><ellipse cx="262" cy="513" rx="15" ry="19" fill="#03060f"/></g><g class="af-mouth af-grin"><path d="M210 495Q262 507 314 495Q304 543 262 543Q220 543 210 495Z" fill="#03060f"/></g></svg>`;
   const onbHtml = () => {
     const o = ui.onb, dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
     const skip = '<button type="button" class="onb-skip" data-onb="skip">Omitir</button>';
-    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-stage"><div class="onb-ant" id="onbAnt" role="img" aria-label="DOMI"><div class="ant-body"><div class="ant-float"><img class="ant-img" src="img/hormiga.webp" alt="" draggable="false"><svg class="ant-smile" viewBox="0 0 100 36" aria-hidden="true"><path d="M8 8 Q50 40 92 8" /></svg></div></div><img class="ant-refl" src="img/hormiga-reflejo.webp" alt="" draggable="false"></div></div>${o.preview ? '<p class="ant-status" id="antStatus">3D: comprobando…</p>' : ''}<div class="grow"></div>
+    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-stage"><div class="onb-ant" id="onbAnt" role="img" aria-label="DOMI"><div class="ant-body"><div class="ant-float"><div class="ant-head"><img class="ant-img ant-base" src="img/hormiga.webp" alt="" draggable="false"><img class="ant-img ant-horn l" src="img/hormiga.webp" alt="" draggable="false"><img class="ant-img ant-horn r" src="img/hormiga.webp" alt="" draggable="false">${ANT_FACE}</div></div></div><img class="ant-refl" src="img/hormiga-reflejo.webp" alt="" draggable="false"></div></div>${o.preview ? '<p class="ant-status" id="antStatus">3D: comprobando…</p>' : ''}<div class="grow"></div>
       <h1 class="onb-big">Tu dinero.<br><span>Bajo tu</span><br>dominio<i>.</i></h1>
       <p class="onb-lede">Gastos, deudas, ahorro, tu negocio y la casa, en un solo lugar. Sin anuncios.</p>
       <div class="onb-cta"><button type="button" class="btn green" data-onb="next">Empezar</button><button type="button" class="btn" data-onb="login">Ya tengo cuenta</button></div>
@@ -3661,7 +3663,7 @@
     document.documentElement.classList.remove('onb-pending');
     const antEl = $('#onbAnt');
     // La imagen de cristal aparece al instante y se funde con el modelo 3D animado (?2d la deja fija, para comparar)
-    if (antEl) antMotion(antEl);   // hormiga de cristal (imagen) que flota; el 3D queda guardado en vendor/ant3d.js
+    if (antEl) { antMotion(antEl); if (window.DOMIAnt) window.DOMIAnt(antEl); }   // hormiga de cristal (imagen) que flota; el 3D queda guardado en vendor/ant3d.js
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
   const showOnb = () => { ui.onb = { step: 1, name: '', currency: guessCurrency(), picks: ['gastos'], notify: true }; drawOnb(); };
