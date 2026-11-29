@@ -108,6 +108,12 @@ El APK se firma con una llave privada que vive solo en los secretos del reposito
 
 Tipografías: Inter Tight (titulares y cifras), Inter (texto), JetBrains Mono (etiquetas). Incluidas en la app bajo licencia SIL OFL.
 
+## Abrir en VS Code
+1. En VS Code: **Código fuente** (o `Cmd/Ctrl+Shift+P` → *Git: Clone*) → pega `https://github.com/aloshkagarcia-designer/DOMI-.git` → elige la carpeta **Documentos/DOMI**.
+   Sin Git: descarga el ZIP de **Code → Download ZIP** y descomprímelo en Documentos/DOMI.
+2. Abre el archivo **`DOMI.code-workspace`** (doble clic o *Archivo → Abrir espacio de trabajo desde archivo*).
+3. *Terminal → Ejecutar tarea…* para instalar dependencias, abrir la app de escritorio o ver la versión web.
+
 ## Desarrollo
 ```bash
 npm install

@@ -1,0 +1,24 @@
+{
+  // Abre este archivo con VS Code (doble clic o Archivo → Abrir espacio de trabajo)
+  "folders": [
+    { "name": "DOMI", "path": "." }
+  ],
+  "settings": {
+    "files.exclude": { "node_modules": true, "dist": true, "android/app/build": true, "android/.gradle": true },
+    "search.exclude": { "www/vendor": true, "package-lock.json": true },
+    "editor.tabSize": 2,
+    "files.encoding": "utf8",
+    "liveServer.settings.root": "/www"
+  },
+  "extensions": {
+    "recommendations": ["ritwickdey.LiveServer", "dbaeumer.vscode-eslint"]
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      { "label": "DOMI: instalar dependencias", "type": "shell", "command": "npm install", "problemMatcher": [] },
+      { "label": "DOMI: abrir app de escritorio", "type": "shell", "command": "npm start", "problemMatcher": [] },
+      { "label": "DOMI: ver versión web (http://localhost:8000)", "type": "shell", "command": "cd www && python3 -m http.server 8000", "isBackground": true, "problemMatcher": [] }
+    ]
+  }
+}
