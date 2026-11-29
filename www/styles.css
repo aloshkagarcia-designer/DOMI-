@@ -118,6 +118,10 @@ svg { display: block; }
   transition: border-color .2s;
 }
 .topbar.scrolled { border-bottom-color: var(--line); }
+/* iPhone: barra sólida; con transparencia el logo y los ajustes se veían borrosos, como bajo una nube */
+@supports (-webkit-touch-callout: none) {
+  .topbar { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
 
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
 .brand-mark { width: 30px; height: 30px; flex: none; }
