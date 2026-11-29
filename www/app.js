@@ -3530,10 +3530,10 @@
 
   // ---------- Logo animado (hormiga) ----------
   // Cabeza 3D con antenas, lentes y parpadeo. Sigue al cursor; al tocarla da una vuelta.
-  // Colores DOMI: tinta = cuerpo, eye = ojos y marca, shadow = sombra, glint = brillo de la pupila.
+  // Colores: ink = cuerpo, eye = lentes y marca, sclera = blanco del ojo, pupil = pupila, glint = brillo, shadow = sombra.
   const mountAnt = (el, o) => {
     o = Object.assign({ ink: '#111110', eye: '#F6EDDD', mode: 'anim', offset: 0, interactive: true, target: el }, o || {});
-    o.shadow = o.shadow || o.ink; o.glint = o.glint || o.eye;
+    o.shadow = o.shadow || o.ink; o.glint = o.glint || o.eye; o.sclera = o.sclera || o.eye; o.pupil = o.pupil || o.ink;
     const NS = 'http://www.w3.org/2000/svg', L = 9.6, TAU = Math.PI * 2;
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', '-100 -150 200 262');
@@ -3546,7 +3546,7 @@
     mk('path', { d: 'M0 -62 C44 -62 66 -36 66 -4 C66 30 52 56 0 58 C-52 56 -66 30 -66 -4 C-66 -36 -44 -62 0 -62Z', fill: o.ink }, g);
     const mark = mk('path', { fill: o.eye }, g);
     const lenses = [0, 1].map(() => mk('ellipse', { fill: o.ink, stroke: o.eye, 'stroke-width': 5 }, g));
-    const eyes = [0, 1].map(() => [mk('ellipse', { fill: o.eye }, g), mk('ellipse', { fill: o.ink }, g), mk('circle', { r: 3, fill: o.glint }, g)]);
+    const eyes = [0, 1].map(() => [mk('ellipse', { fill: o.sclera }, g), mk('ellipse', { fill: o.pupil }, g), mk('circle', { r: 3, fill: o.glint }, g)]);
     const bridge = mk('path', { fill: 'none', stroke: o.eye, 'stroke-width': 5, 'stroke-linecap': 'round' }, g);
     const ANT = [[7, -59, 16], [10, -100, 6], [34, -116, 4]];
     const zs = (x, y) => { const r = y < -4 ? 66 * Math.sqrt(Math.max(0, 1 - Math.pow((y + 4) / 58, 2))) : 66 - Math.pow((y + 4) / 62, 2) * 16; return 0.9 * Math.sqrt(Math.max(0, r * r - x * x)); };
@@ -3679,7 +3679,7 @@
     const antEl = $('#onbAnt');
     if (antEl) {
       const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      mountAnt(antEl, { ink: '#F5F5F2', eye: '#050505', glint: '#3BFF8A', shadow: '#3D6BFF', shadowOpacity: .55, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
+      mountAnt(antEl, { ink: '#F5F5F2', eye: '#050505', sclera: '#F5F5F2', pupil: '#050505', glint: '#3BFF8A', shadow: '#3D6BFF', shadowOpacity: .55, mode: still ? 'static' : 'anim', target: el.querySelector('.onb-cover') || antEl });
     }
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
