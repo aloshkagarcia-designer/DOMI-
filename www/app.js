@@ -2320,6 +2320,8 @@
   // ---------- Eventos ----------
   const route = () => {
     const v = location.hash.slice(1);
+    // Vista previa de la bienvenida sin tocar los datos: #bienvenida
+    if (v === 'bienvenida') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); showOnb(); ui.onb.preview = true; return; }
     if (v.startsWith('unir=')) { const code = decodeURIComponent(v.slice(5)); try { localStorage.setItem(JOIN_STORE, code); } catch (e) { /* */ } history.replaceState(null, '', '#hogar'); ui.view = 'hogar'; render(); return openSheet(joinSheet(code)); }
     if (v === 'nuevo') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); return openTx(); }
     if (v === 'metas' || v === 'inversiones') { ui.pat = v; history.replaceState(null, '', '#patrimonio'); ui.view = 'patrimonio'; render(); return window.scrollTo({ top: 0 }); }
@@ -3623,6 +3625,12 @@
   const onbSync = () => { const n = $('#onbName'); if (n && ui.onb) ui.onb.name = n.value.trim(); };
   // Aplica lo elegido y cierra la bienvenida
   const finishOnb = async (then) => {
+    if (ui.onb && ui.onb.preview) {   // vista previa: solo se cierra, no cambia nada
+      const box = $('#onb'); if (box) box.classList.add('out');
+      setTimeout(() => { if (box && box.parentNode) box.parentNode.removeChild(box); }, 260);
+      $$('.app, #tabbar').forEach(x => { x.inert = false; }); ui.onb = null; render();
+      return toast('Vista previa de la bienvenida cerrada');
+    }
     const o = ui.onb || { picks: [] };
     onbSync();
     if (o.name) state.settings.name = o.name;
