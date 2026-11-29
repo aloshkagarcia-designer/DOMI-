@@ -87,16 +87,16 @@ async function mount(container, opts = {}) {
   const inner = prep(pick('Blue inner core'), core);
   const halo = new THREE.Mesh(body.geometry, fresnelMat(2.8, 2.6, 0.0)); halo.scale.setScalar(1.004); halo.renderOrder = 4;
   root.add(inner, body, halo);
-  // Lentes: en el modelo quedan medio hundidos en la cabeza; se adelantan para que se vean completos
-  ['Glasses bridge', 'Left transparent spectacle rim', 'Right transparent spectacle rim'].forEach(n => { const m = prep(pick(n), rimGlass); m.geometry.translate(0, 0, 0.24); m.renderOrder = 3; root.add(m); const gl = new THREE.Mesh(m.geometry, fresnelMat(2.6, 1.7, 0.02)); gl.renderOrder = 4; root.add(gl); });
+  // Lentes: más grandes, como en el render, y apenas adelantados para que se vean completos
+  ['Glasses bridge', 'Left transparent spectacle rim', 'Right transparent spectacle rim'].forEach(n => { const m = prep(pick(n), rimGlass); { m.geometry.computeBoundingBox(); const c = m.geometry.boundingBox.getCenter(new THREE.Vector3()); m.geometry.translate(-c.x, -c.y, -c.z); m.geometry.scale(n.startsWith('Glasses') ? 1 : 1.06, 1.1, 1); m.geometry.translate(c.x * (n.startsWith('Glasses') ? 1 : 1.04), c.y, c.z); } m.geometry.translate(0, 0, 0.14); m.renderOrder = 3; root.add(m); const gl = new THREE.Mesh(m.geometry, fresnelMat(2.6, 1.7, 0.02)); gl.renderOrder = 4; root.add(gl); });
 
   const eyes = ['Left', 'Right'].map(side => {
     const white = prep(pick(`${side} white eyeball`), eyeWhite);
     const c = center(white);
-    const grp = pivot(white, c);
+    const grp = pivot(white, c); white.geometry.scale(1.08, 1.12, 1.1); grp.position.x *= 1.04; grp.position.z += 0.06;
     const pupil = prep(pick(`${side} black pupil`), pupilMat), glint = prep(pick(`${side} eye catchlight`), catchMat);
-    pupil.geometry.translate(-c.x, -c.y, -c.z); glint.geometry.translate(-c.x, -c.y, -c.z);
-    const look = new THREE.Group(); look.add(pupil, glint); look.scale.set(1.22, 1.22, 1); grp.add(look);
+    pupil.geometry.translate(-c.x, -c.y, -c.z); glint.geometry.translate(-c.x, -c.y, -c.z); pupil.geometry.scale(1.0, 1.04, 1.1); glint.geometry.scale(1.0, 1.04, 1.1);
+    const look = new THREE.Group(); look.add(pupil, glint); look.scale.set(1.12, 1.16, 1); grp.add(look);
     root.add(grp);
     return { grp, look };
   });
@@ -151,7 +151,7 @@ async function mount(container, opts = {}) {
   // Centrar el modelo en cuadro
   const box = new THREE.Box3().setFromObject(root), mid = box.getCenter(new THREE.Vector3());
   root.children.forEach(o => o.position.sub(mid));
-  const holder = new THREE.Group(); root.scale.set(1.2, 0.95, 1); holder.add(root); scene.add(holder);
+  const holder = new THREE.Group(); root.scale.set(1.1, 0.95, 1); holder.add(root); scene.add(holder);
 
   let shaderFailed = false;
   renderer.debug.checkShaderErrors = true;
@@ -172,9 +172,11 @@ async function mount(container, opts = {}) {
   const onClick = () => { spinAt = t; };
   const onTilt = e => {
     if (e.gamma == null || e.beta == null) return;
-    if (tilt.b0 == null) tilt.b0 = e.beta;            // la posición inicial del celular es «al centro»
-    tilt.x = Math.max(-1, Math.min(1, e.gamma / 28));
-    tilt.y = Math.max(-1, Math.min(1, (e.beta - tilt.b0) / 24));
+    // El «centro» sigue lentamente a como sostienes el celular: quieto mira al frente, al moverlo reacciona
+    if (tilt.b0 == null) { tilt.b0 = e.beta; tilt.g0 = e.gamma; }
+    tilt.b0 += (e.beta - tilt.b0) * 0.025; tilt.g0 += (e.gamma - tilt.g0) * 0.025;
+    tilt.x = Math.max(-1, Math.min(1, (e.gamma - tilt.g0) / 16));
+    tilt.y = Math.max(-1, Math.min(1, (e.beta - tilt.b0) / 16));
     tilt.on = true;
   };
   window.addEventListener('deviceorientation', onTilt);
@@ -199,7 +201,7 @@ async function mount(container, opts = {}) {
     const tx = src ? src.x : Math.sin(t * 0.55) * 0.45, ty = src ? src.y : Math.sin(t * 0.37) * 0.15;
     gx += (tx - gx) * 0.08; gy += (ty - gy) * 0.08;
     yaw += ((src ? src.x * 0.42 : Math.sin(t * 0.5) * 0.28) - yaw) * 0.08;
-    pitch += ((src ? src.y * 0.32 : 0) - pitch) * 0.08;
+    pitch += ((src ? Math.max(-0.18, Math.min(0.14, src.y * 0.22)) : 0) - pitch) * 0.08;
     let spin = 0, hop = 0; const s = (t - spinAt) / 0.9;
     if (s >= 0 && s < 1) { spin = Math.PI * 2 * ease(s); hop = Math.sin(Math.PI * s) * 0.35; }
     holder.rotation.set(pitch, yaw + spin, live ? Math.sin(t * 1.2) * 0.03 : 0);
