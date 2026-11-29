@@ -51,12 +51,12 @@ async function mount(container, opts = {}) {
     specularIntensity: 1, envMapIntensity: 1.4, transparent: true
   });
   // Aros y antenas: cristal sin transmisión para que se vean también dentro del cuerpo de vidrio
-  const rimGlass = new THREE.MeshPhysicalMaterial({ color: 0x9fe6ff, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.4, iridescenceThicknessRange: [150, 650], transparent: true, opacity: 0.78, emissive: 0x1a5cff, emissiveIntensity: 0.35, envMapIntensity: 1.6, depthWrite: false });
+  const rimGlass = new THREE.MeshPhysicalMaterial({ color: 0x9fe6ff, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.4, iridescenceThicknessRange: [150, 650], transparent: true, opacity: 0.6, emissive: 0x2a6bff, emissiveIntensity: 0.5, envMapIntensity: 1.8, depthWrite: false });
   const core = new THREE.MeshPhysicalMaterial({ color: 0x050d2e, roughness: 0.3, metalness: 0.2, emissive: 0x0a1a5c, emissiveIntensity: 0.45, transparent: true, opacity: 0.82 });
   const eyeWhite = new THREE.MeshPhysicalMaterial({ color: 0xf6f8ff, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05 });
   const pupilMat = new THREE.MeshPhysicalMaterial({ color: 0x020306, roughness: 0.1, clearcoat: 1 });
   const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const markMat = new THREE.MeshPhysicalMaterial({ color: 0x18e86a, emissive: 0x3bff8a, emissiveIntensity: 1.8, roughness: 0.08, clearcoat: 1, transparent: true, opacity: 0.92 });
+  const markMat = new THREE.MeshStandardMaterial({ color: 0x3bff8a, emissive: 0x22e070, emissiveIntensity: 0.85, roughness: 0.12, metalness: 0, toneMapped: false });
 
   const norm = s => String(s || '').replace(/[_\s]+/g, ' ').trim().toLowerCase();
   const pick = name => { let f = null; const n = norm(name); src.traverse(o => { if (!f && o.isMesh && (norm(o.name) === n || norm(o.parent && o.parent.name) === n)) f = o; }); if (!f) throw new Error('Falta la pieza «' + name + '» en el modelo'); return f; };
@@ -84,24 +84,39 @@ async function mount(container, opts = {}) {
     return { grp, look };
   });
 
-  const antennas = ['Left', 'Right'].map((side, i) => {
-    const stem = prep(pick(`${side} curved glass antenna`), rimGlass), tip = prep(pick(`${side} antenna tip`), rimGlass);
-    // Pivote en la base (punto más bajo de la antena)
-    const pos = stem.geometry.attributes.position; let base = new THREE.Vector3(0, Infinity, 0);
-    for (let k = 0; k < pos.count; k++) { const y = pos.getY(k); if (y < base.y) base.set(pos.getX(k), y, pos.getZ(k)); }
-    const g = pivot(stem, base); tip.geometry.translate(-base.x, -base.y, -base.z); g.add(tip); root.add(g);
+  // Geometría de la cabeza (esfera): centro y radio
+  const bb = new THREE.Box3().setFromObject(body);
+  const hc = bb.getCenter(new THREE.Vector3()), hr = (bb.max.x - bb.min.x) / 2;
+  // Punto sobre la superficie: x lateral, e = elevación desde el frente (0 = frente, 90° = arriba)
+  const onHead = (x, e, lift = 0) => { const d = new THREE.Vector3(x / hr, Math.sin(e), Math.cos(e)).normalize(); return { p: hc.clone().addScaledVector(d, hr + lift), n: d }; };
+
+  // Marca verde: triángulo de cristal pegado al frente de la cabeza, apuntando hacia abajo (como en el render)
+  const MARK_E = 0.95;   // ~54°
+  const tri = new THREE.Shape(); tri.moveTo(-0.15, 0.12); tri.lineTo(0.15, 0.12); tri.lineTo(0, -0.25); tri.closePath();
+  const markGeo = new THREE.ExtrudeGeometry(tri, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 3 });
+  markGeo.translate(0, 0, -0.03);
+  const mark = new THREE.Mesh(markGeo, markMat);
+  { const { p, n } = onHead(0, MARK_E, 0.01); const up = new THREE.Vector3(0, Math.cos(MARK_E), -Math.sin(MARK_E)), right = new THREE.Vector3(1, 0, 0);
+    mark.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, n)); mark.position.copy(p); }
+  mark.renderOrder = 3; root.add(mark);
+
+  // Antenas: tubos de cristal gruesos y transparentes que nacen en las esquinas superiores del triángulo,
+  // suben y se abren hacia afuera con la punta redondeada
+  const antGlass = new THREE.MeshPhysicalMaterial({ color: 0xbfe9ff, roughness: 0.03, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02,
+    iridescence: 1, iridescenceIOR: 1.45, iridescenceThicknessRange: [180, 720], specularIntensity: 1, envMapIntensity: 2.6,
+    emissive: 0x2f7dff, emissiveIntensity: 0.5, transparent: true, opacity: 0.45, depthWrite: false });
+  const antennas = [-1, 1].map((sx, i) => {
+    const { p: base } = onHead(sx * 0.12, MARK_E + 0.17, -0.04);
+    const pts = [[0, 0, 0], [0.02, 0.22, -0.015], [0.07, 0.46, -0.035], [0.15, 0.64, -0.05], [0.25, 0.75, -0.055], [0.32, 0.78, -0.05]]
+      .map(([x, y, z]) => new THREE.Vector3(x * sx, y, z));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.052, 18, false), antGlass);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 16), antGlass); tip.position.copy(pts[pts.length - 1]);
+    const g = new THREE.Group(); g.position.copy(base); g.add(stem, tip); g.renderOrder = 3; root.add(g);
     return { g, phase: i * 1.7 };
   });
 
-  // Marca verde de la frente (triángulo de cristal, como en el render)
-  const bb = new THREE.Box3().setFromObject(body);
-  const mark = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 3, 1), markMat);
-  mark.rotation.set(Math.PI + 0.35, Math.PI / 6, 0);
-  mark.position.set(0, bb.max.y - 0.16, bb.max.z * 0.5); mark.renderOrder = 3;
-  root.add(mark);
-
   // Boca sonriente: una línea curva que sigue la superficie de la cabeza, debajo de los lentes
-  const hc = bb.getCenter(new THREE.Vector3()), hr = (bb.max.x - bb.min.x) / 2;
   const smile = [];
   for (let i = 0; i <= 16; i++) {
     const u = i / 16 * 2 - 1, x = u * 0.24, y = hc.y - 0.47 - 0.085 * (1 - u * u) + 0.012 * u * u;
