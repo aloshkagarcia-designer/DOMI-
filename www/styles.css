@@ -1088,7 +1088,8 @@ dialog.sheet:focus, dialog.sheet:focus-visible, .sheet-inner:focus { outline: no
 .c-upcoming .cal-add { margin: 4px 0 14px; }
 
 /* ---------- Bienvenida ---------- */
-.onb { position: fixed; inset: 0; z-index: 200; overflow-y: auto; background: #050505; color: #f5f5f2; isolation: isolate; animation: onbIn .35s ease; }
+.onb { position: fixed; inset: 0; z-index: 200; overflow-y: auto; background: #050505; color: #f5f5f2; isolation: isolate; }
+.onb-body { animation: onbIn .35s ease; }
 .onb.out { opacity: 0; transform: scale(1.02); transition: opacity .25s, transform .25s; }
 @keyframes onbIn { from { opacity: 0; } to { opacity: 1; } }
 .onb::before { content: ""; position: fixed; inset: auto -40% -30% -20%; height: 70%; background: radial-gradient(closest-side, rgba(61, 107, 255, .42), transparent 70%); z-index: -1; filter: blur(20px); pointer-events: none; }
@@ -1140,7 +1141,7 @@ dialog.sheet:focus, dialog.sheet:focus-visible, .sheet-inner:focus { outline: no
 .ant-body { transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .5s cubic-bezier(.2, .8, .2, 1); transform-style: preserve-3d; }
 .ant-float { position: relative; animation: antFloat 3.4s ease-in-out infinite; transform-origin: 50% 60%; }
 /* Sonrisa sobre la imagen de respaldo (el modelo 3D trae la suya) */
-.ant-smile { position: absolute; left: 41.5%; width: 17%; top: 77.5%; overflow: visible; }
+.ant-smile { position: absolute; left: 41.5%; width: 17%; top: 79.5%; overflow: visible; }
 .ant-smile path { fill: none; stroke: #03060f; stroke-width: 7; stroke-linecap: round; }
 .ant-status { margin: 8px 0 0; text-align: center; font: 500 11px/1.4 'JetBrains Mono', monospace; letter-spacing: .04em; color: #85858a; }
 .ant-refl { margin-top: -2%; animation: antRefl 3.4s ease-in-out infinite; transform-origin: 50% 0; -webkit-mask-image: linear-gradient(#000 35%, transparent 95%); mask-image: linear-gradient(#000 35%, transparent 95%); }
@@ -1149,8 +1150,11 @@ dialog.sheet:focus, dialog.sheet:focus-visible, .sheet-inner:focus { outline: no
 @keyframes antRefl { 0%, 100% { opacity: 1; transform: scaleX(1); } 50% { opacity: .55; transform: scaleX(.86); } }
 @keyframes antSpin { 0% { transform: rotateY(0) translateY(0); } 45% { transform: rotateY(200deg) translateY(-8%); } 100% { transform: rotateY(360deg) translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .ant-float, .ant-refl { animation: none; } .ant-body { transition: none; } }
-.ant-3d { display: none; margin: -14% -12% -6%; }
-.onb-ant.is-3d .ant-3d { display: block; animation: antIn .5s ease; }
-.onb-ant.is-3d .ant-body { display: none; }
+.ant-3d { position: absolute; left: -12%; right: -12%; top: -14%; opacity: 0; transition: opacity .8s ease; pointer-events: none; }
+.onb-ant.is-3d .ant-3d { opacity: 1; pointer-events: auto; }
+.ant-body, .ant-refl { transition: opacity .8s ease; }
+.onb-ant.is-3d .ant-body, .onb-ant.is-3d .ant-refl { opacity: 0; }
 @keyframes antIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @media (max-height: 700px) { .onb-ant { width: min(52vw, 190px); } }
+/* Mientras carga la bienvenida, la app no se asoma */
+html.onb-pending body::after { content: ""; position: fixed; inset: 0; z-index: 199; background: #050505; }

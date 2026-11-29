@@ -51,8 +51,14 @@ async function mount(container, opts = {}) {
     specularIntensity: 1, envMapIntensity: 1.4, transparent: true
   });
   // Aros y antenas: cristal sin transmisión para que se vean también dentro del cuerpo de vidrio
-  const rimGlass = new THREE.MeshPhysicalMaterial({ color: 0x9fe6ff, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.4, iridescenceThicknessRange: [150, 650], transparent: true, opacity: 0.6, emissive: 0x2a6bff, emissiveIntensity: 0.5, envMapIntensity: 1.8, depthWrite: false });
-  const core = new THREE.MeshPhysicalMaterial({ color: 0x050d2e, roughness: 0.3, metalness: 0.2, emissive: 0x0a1a5c, emissiveIntensity: 0.45, transparent: true, opacity: 0.82 });
+  const rimGlass = new THREE.MeshPhysicalMaterial({ color: 0x9fe6ff, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.4, iridescenceThicknessRange: [150, 650], transparent: true, opacity: 0.32, emissive: 0x2a6bff, emissiveIntensity: 0.5, envMapIntensity: 1.8, depthWrite: false });
+  const fresnelMat = (power, strength, opacity) => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+    uniforms: { cA: { value: new THREE.Color(0x3bff8a) }, cB: { value: new THREE.Color(0x3d6bff) }, cC: { value: new THREE.Color(0x7fe8ff) }, p: { value: power }, k: { value: strength }, o: { value: opacity } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }',
+    fragmentShader: 'uniform vec3 cA; uniform vec3 cB; uniform vec3 cC; uniform float p; uniform float k; uniform float o; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ float f = pow(1.0 - max(dot(normalize(vN), normalize(vV)), 0.0), p); float h = clamp(0.5 + 0.5*normalize(vN).x - 0.3*normalize(vN).y, 0.0, 1.0); vec3 col = mix(cA, cB, h); col = mix(col, cC, smoothstep(0.35, 0.0, abs(normalize(vN).y + 0.15))*0.35); gl_FragColor = vec4(col*(f*k + o), 1.0); }'
+  });
+  const core = new THREE.MeshPhysicalMaterial({ color: 0x040a24, roughness: 0.3, metalness: 0.2, emissive: 0x0a1650, emissiveIntensity: 0.35, transparent: true, opacity: 0.7 });
   const eyeWhite = new THREE.MeshPhysicalMaterial({ color: 0xf6f8ff, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05 });
   const pupilMat = new THREE.MeshPhysicalMaterial({ color: 0x020306, roughness: 0.1, clearcoat: 1 });
   const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -69,9 +75,10 @@ async function mount(container, opts = {}) {
   const root = new THREE.Group(); scene.add(root);
   const body = prep(pick('Main translucent glass body'), glass);
   const inner = prep(pick('Blue inner core'), core);
-  root.add(inner, body);
+  const halo = new THREE.Mesh(body.geometry, fresnelMat(2.4, 1.6, 0.02)); halo.scale.setScalar(1.005); halo.renderOrder = 4;
+  root.add(inner, body, halo);
   // Lentes: en el modelo quedan medio hundidos en la cabeza; se adelantan para que se vean completos
-  ['Glasses bridge', 'Left transparent spectacle rim', 'Right transparent spectacle rim'].forEach(n => { const m = prep(pick(n), rimGlass); m.geometry.translate(0, 0, 0.24); m.renderOrder = 3; root.add(m); });
+  ['Glasses bridge', 'Left transparent spectacle rim', 'Right transparent spectacle rim'].forEach(n => { const m = prep(pick(n), rimGlass); m.geometry.translate(0, 0, 0.24); m.renderOrder = 3; root.add(m); const gl = new THREE.Mesh(m.geometry, fresnelMat(1.6, 1.3, 0.12)); gl.renderOrder = 4; root.add(gl); });
 
   const eyes = ['Left', 'Right'].map(side => {
     const white = prep(pick(`${side} white eyeball`), eyeWhite);
@@ -104,7 +111,7 @@ async function mount(container, opts = {}) {
   // suben y se abren hacia afuera con la punta redondeada
   const antGlass = new THREE.MeshPhysicalMaterial({ color: 0xbfe9ff, roughness: 0.03, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02,
     iridescence: 1, iridescenceIOR: 1.45, iridescenceThicknessRange: [180, 720], specularIntensity: 1, envMapIntensity: 2.6,
-    emissive: 0x2f7dff, emissiveIntensity: 0.5, transparent: true, opacity: 0.45, depthWrite: false });
+    emissive: 0x2f7dff, emissiveIntensity: 0.35, transparent: true, opacity: 0.22, depthWrite: false });
   const antennas = [-1, 1].map((sx, i) => {
     const { p: base } = onHead(sx * 0.12, MARK_E + 0.17, -0.04);
     const pts = [[0, 0, 0], [0.02, 0.22, -0.015], [0.07, 0.46, -0.035], [0.15, 0.64, -0.05], [0.25, 0.75, -0.055], [0.32, 0.78, -0.05]]
@@ -112,14 +119,15 @@ async function mount(container, opts = {}) {
     const curve = new THREE.CatmullRomCurve3(pts);
     const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.052, 18, false), antGlass);
     const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 16), antGlass); tip.position.copy(pts[pts.length - 1]);
-    const g = new THREE.Group(); g.position.copy(base); g.add(stem, tip); g.renderOrder = 3; root.add(g);
+    const sGl = new THREE.Mesh(stem.geometry, fresnelMat(1.5, 1.5, 0.14)), tGl = new THREE.Mesh(tip.geometry, fresnelMat(1.5, 1.5, 0.14)); tGl.position.copy(tip.position); sGl.renderOrder = tGl.renderOrder = 4;
+    const g = new THREE.Group(); g.position.copy(base); g.add(stem, tip, sGl, tGl); g.renderOrder = 3; root.add(g);
     return { g, phase: i * 1.7 };
   });
 
   // Boca sonriente: una línea curva que sigue la superficie de la cabeza, debajo de los lentes
   const smile = [];
   for (let i = 0; i <= 16; i++) {
-    const u = i / 16 * 2 - 1, x = u * 0.24, y = hc.y - 0.47 - 0.085 * (1 - u * u) + 0.012 * u * u;
+    const u = i / 16 * 2 - 1, x = u * 0.24, y = hc.y - 0.555 - 0.08 * (1 - u * u) + 0.012 * u * u;
     const z = hc.z + Math.sqrt(Math.max(0, hr * hr - x * x - (y - hc.y) * (y - hc.y))) + 0.012;
     smile.push(new THREE.Vector3(x, y, z));
   }

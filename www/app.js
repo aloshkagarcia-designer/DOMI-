@@ -3651,8 +3651,10 @@
     let el = $('#onb');
     if (!el) { el = document.createElement('div'); el.id = 'onb'; el.className = 'onb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Bienvenida a DOMI'); document.body.appendChild(el); }
     el.innerHTML = onbHtml(); el.scrollTop = 0;
+    document.documentElement.classList.remove('onb-pending');
     const antEl = $('#onbAnt');
-    if (antEl) { antMotion(antEl); antUpgrade3D(antEl); }
+    // Se queda la imagen de cristal (el render); el modelo 3D se activa solo con ?3d para pruebas
+    if (antEl) { antMotion(antEl); if (/[?&]3d\b/.test(location.search)) antUpgrade3D(antEl); else { const st = $('#antStatus'); if (st) st.textContent = 'Hormiga de cristal'; } }
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
   const showOnb = () => { ui.onb = { step: 1, name: '', currency: guessCurrency(), picks: ['gastos'], notify: true }; drawOnb(); };
@@ -3712,6 +3714,7 @@
   runRecurring();
   route();
   if (state.settings.onboarded !== true) showOnb();
+  else if (location.hash !== '#bienvenida') document.documentElement.classList.remove('onb-pending');
   resumeSync();
   applyNotifs();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
