@@ -31,7 +31,7 @@
 
   // Globo ocular sin pupila: rellena el hueco con un degradado suave tomado del blanco que la rodea
   const cleanEye = (img, eye) => {
-    const c = canvas(W, H), g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const c = canvas(W, H), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
     const R = PR + 5, x0 = Math.floor(eye.px - R), y0 = Math.floor(EY - R), n = Math.ceil(R * 2) + 1;
     const data = g.getImageData(x0, y0, n, n), d = data.data, ring = [];
     for (let i = 0; i < 72; i++) {
@@ -70,8 +70,8 @@
     g.globalAlpha = 1;
   };
 
-  const paintFace = (g, img, eyes, t) => {
-    const gx = ease('gx', t), gy = ease('gy', t), wide = ease('wide', t), happy = ease('happy', t), blink = blinkAt(t);
+  const faceAt = t => ({ gx: ease('gx', t), gy: ease('gy', t), wide: ease('wide', t), happy: ease('happy', t), oh: ease('oh', t), blink: blinkAt(t) });
+  const paintFace = (g, img, eyes, { gx, gy, wide, happy, oh, blink }) => {
     g.clearRect(0, 0, W, H); g.drawImage(img, 0, 0);
     EYES.forEach((eye, i) => {
       g.save(); g.translate(eye.x, EY); g.scale(wide, wide); g.translate(-eye.x, -EY);
@@ -86,7 +86,7 @@
       if (happy > 0) lid(g, eye.x, EY + 125 - happy * 64, false);
       g.restore();
     });
-    mouth(g, ease('oh', t), happy);
+    mouth(g, oh, happy);
   };
 
   // ---------- WebGL: malla con relieve ----------
@@ -152,14 +152,14 @@
         const u = setup(gl), face = canvas(W, H), g = face.getContext('2d'), eyes = EYES.map(e => cleanEye(base, e));
         const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
         box.appendChild(view);
-        const t0 = performance.now(); let px = 0, py = 0;
+        const t0 = performance.now(); let px = 0, py = 0, shown = '';
         const frame = now => {
-          if (!view.isConnected) return;
+          if (!view.isConnected) { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); return; }   // libera la GPU al salir de la portada
           const t = still ? 0 : ((now - t0) / 1000) % LOOP;
           const scale = Math.min(2, window.devicePixelRatio || 1), w = Math.round(view.clientWidth * scale), h = Math.round(view.clientHeight * scale);
           if (w && (view.width !== w || view.height !== h)) { view.width = w; view.height = h; gl.viewport(0, 0, w, h); }
-          paintFace(g, base, eyes, t);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, face);
+          const state = faceAt(t), key = Object.values(state).map(v => v.toFixed(3)).join();
+          if (key !== shown) { shown = key; paintFace(g, base, eyes, state); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, face); }
           // El dedo, el cursor o la inclinación del celular también la giran
           px += ((parseFloat(el.style.getPropertyValue('--ry')) || 0) / 16 - px) * .07;
           py += ((parseFloat(el.style.getPropertyValue('--rx')) || 0) / 10 - py) * .07;
