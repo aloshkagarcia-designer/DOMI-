@@ -6,7 +6,7 @@
     <group android:translateX="16" android:translateY="20.9" android:scaleX="0.155" android:scaleY="0.155">
         <path android:pathData="M-7,-59Q-10,-100 -34,-116M7,-59Q10,-100 34,-116"
             android:strokeColor="#FFFFFFFF" android:strokeWidth="13" android:strokeLineCap="round" android:fillColor="#00000000"/>
-        <path android:pathData="M0 -62C44 -62 66 -36 66 -4C66 30 52 56 0 58C-52 56 -66 30 -66 -4C-66 -36 -44 -62 0 -62ZM-55,2a22,22 0 1,0 44,0a22,22 0 1,0 -44,0zM11,2a22,22 0 1,0 44,0a22,22 0 1,0 -44,0z"
-            android:fillType="evenOdd" android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M0 -62C44 -62 66 -36 66 -4C66 30 52 56 0 58C-52 56 -66 30 -66 -4C-66 -36 -44 -62 0 -62Z"
+            android:fillColor="#FFFFFFFF"/>
     </group>
 </vector>
