@@ -1573,7 +1573,7 @@
     return `${sheetHead(state.business ? 'Mi negocio' : 'Activa tu negocio')}
     <form id="bizForm" autocomplete="off">
       ${state.business ? '' : '<p class="lede" style="margin:-6px 0 6px">Separa lo que vendes y gastas en tu negocio de tus finanzas personales. Cambias de espacio con el interruptor de arriba.</p>'}
-      <label><span class="field-label">Nombre del negocio</span><input class="input" name="name" maxlength="32" required placeholder="Ej. Estudio Aloshka" value="${esc(b.name)}"></label>
+      <label><span class="field-label">Nombre del negocio</span><input class="input" name="name" maxlength="32" required placeholder="Ej. Estudio Creativo" value="${esc(b.name)}"></label>
       <label><span class="field-label">Apartar para impuestos</span><span class="hm-in wide" style="width:100%;height:52px"><input name="pct" inputmode="decimal" value="${b.taxPct}" style="width:100%;text-align:left;font-size:17px"><em>% de lo que vendes</em></span></label>
       <p class="inv-note">Pregúntale a tu contador qué porcentaje te conviene apartar según tu régimen. DOMI solo te ayuda a guardarlo cada mes.</p>
       <div class="sheet-actions">${state.business ? `<button type="button" class="btn danger" data-action="biz-off" style="flex:0 0 auto;width:52px;padding:0" aria-label="Desactivar negocio">${icon('trash')}</button>` : ''}<button class="btn green">${state.business ? 'Guardar' : 'Activar negocio'}</button></div>
@@ -2304,7 +2304,7 @@
       if (byMom) t.note = t.note || ({ luz: 'Recibo de luz', agua: 'Recibo de agua', gas: 'Gas' }[t.sub] || '');
       t.amount = Math.round(t.amount * 0.6 * 100) / 100;
     });
-    state = { ...state, business: { name: 'Estudio Aloshka', taxPct: 12.5 }, household: hh, tx, investments, budgets: { comida: 6000, servicios: 2200, gasolina: 3200, transporte: 1500, compras: 2500, ocio: 1500, suscripciones: 1400 },
+    state = { ...state, business: { name: 'Estudio Creativo', taxPct: 12.5 }, household: hh, tx, investments, budgets: { comida: 6000, servicios: 2200, gasolina: 3200, transporte: 1500, compras: 2500, ocio: 1500, suscripciones: 1400 },
       goals: [
         { id: uid(), name: 'Fondo de emergencia', target: 60000, saved: 38500, deadline: `${now.getFullYear() + 1}-03-01` },
         { id: uid(), name: 'Viaje a Japón', target: 45000, saved: 12800, deadline: `${now.getFullYear() + 1}-10-01` },
