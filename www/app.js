@@ -3654,6 +3654,7 @@
   const ANT_FACE = `<svg class="ant-face" viewBox="0 0 527 617" aria-hidden="true"><defs><radialGradient id="antW" cx=".5" cy=".4" r=".62"><stop offset=".6" stop-color="#fbfbfd"/><stop offset="1" stop-color="#c6c9d8"/></radialGradient><linearGradient id="antL" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#dce9ff"/><stop offset=".55" stop-color="#9dbcff"/><stop offset="1" stop-color="#8fe6d4"/></linearGradient>${[147, 374].map((x, i) => `<clipPath id="antE${i}"><ellipse cx="${x}" cy="412" rx="68" ry="75.5"/></clipPath>`).join('')}</defs>${[147, 374].map((x, i) => `<g class="af-eye" style="transform-origin:${x}px 412px"><ellipse cx="${x}" cy="412" rx="68" ry="75.5" fill="url(#antW)"/><g clip-path="url(#antE${i})"><g class="af-pupil"><circle cx="${x + (i ? -1 : 4)}" cy="412" r="38.5" fill="#030305"/><circle cx="${x + (i ? 15 : 20)}" cy="399" r="11.5" fill="#fff"/></g><g class="af-lid"><path d="M${x - 80} 250H${x + 80}V474Q${x} 512 ${x - 80} 474Z" fill="url(#antL)" stroke="#2b3f78" stroke-width="5"/></g><g class="af-cheek"><path d="M${x - 80} 600H${x + 80}V500Q${x} 450 ${x - 80} 500Z" fill="url(#antL)" stroke="#2b3f78" stroke-width="5"/></g></g></g>`).join('')}<g class="af-mouth af-smile"><path d="M203 493Q262 539 321 493" fill="none" stroke="#03060f" stroke-width="10" stroke-linecap="round"/></g><g class="af-mouth af-oh"><ellipse cx="262" cy="513" rx="15" ry="19" fill="#03060f"/></g><g class="af-mouth af-grin"><path d="M210 495Q262 507 314 495Q304 543 262 543Q220 543 210 495Z" fill="#03060f"/></g></svg>`;
   const antMarkup = () => `<div class="onb-ant" id="onbAnt" role="img" aria-label="DOMI"><div class="ant-body"><div class="ant-float"><div class="ant-head"><img class="ant-img ant-base" src="img/hormiga.webp" alt="" draggable="false"><img class="ant-img ant-horn l" src="img/hormiga.webp" alt="" draggable="false"><img class="ant-img ant-horn r" src="img/hormiga.webp" alt="" draggable="false">${ANT_FACE}</div></div></div><img class="ant-refl" src="img/hormiga-reflejo.webp" alt="" draggable="false"></div>`;
   // Mascota en el espacio libre de cada paso (se encoge o se oculta si no cabe)
+  const antSide = mood => `<div class="onb-side" data-mood="${mood}">${antMarkup()}</div>`;
   const antMini = mood => `<div class="onb-mini" data-mood="${mood}">${antMarkup()}</div>`;
   const onbHtml = () => {
     const o = ui.onb, dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
@@ -3668,9 +3669,9 @@
       <span class="field-label" style="margin-top:22px">Tu moneda</span>
       <div class="onb-curs" role="group" aria-label="Moneda">${Object.keys(CURRENCIES).map(c => `<button type="button" data-onbcur="${c}" aria-pressed="${o.currency === c}">${c}</button>`).join('')}</div>
       ${antMini('name')}<div class="onb-cta"><button type="button" class="btn green" data-onb="next">Continuar</button></div></div>`;
-    if (o.step === 3) return `<div class="onb-body">${dots}${skip}<h2 class="onb-h">¿Qué quieres controlar?</h2><p class="onb-lede">Elige todo lo que aplique. DOMI se arma a tu medida y puedes cambiarlo después.</p>
+    if (o.step === 3) return `<div class="onb-body">${dots}${skip}<div class="onb-headrow"><div><h2 class="onb-h">¿Qué quieres controlar?</h2><p class="onb-lede">Elige todo lo que aplique. DOMI se arma a tu medida y puedes cambiarlo después.</p></div>${antSide('pick')}</div>
       <div class="onb-opts">${ONB_PICKS.map(x => `<button type="button" class="onb-opt ${x.biz ? 'bz' : ''}" data-onbpick="${x.id}" aria-pressed="${o.picks.includes(x.id)}"><span class="oi">${icon(x.icon)}</span><span><b>${x.name}</b><small>${x.hint}</small></span><span class="ck">${icon('check', 3)}</span></button>`).join('')}</div>
-      ${antMini('pick')}<div class="onb-cta"><button type="button" class="btn green" data-onb="next">Continuar</button></div></div>`;
+      <div class="grow"></div><div class="onb-cta"><button type="button" class="btn green" data-onb="next">Continuar</button></div></div>`;
     const firsts = [
       { id: 'stmt', icon: 'upload', name: 'Importar mi estado de cuenta', hint: 'El CSV de tu banco: DOMI lo categoriza solo' },
       { id: 'income', icon: 'plus', name: 'Registrar mi ingreso del mes', hint: 'Tu sueldo o lo que te pagaron' },
@@ -3681,10 +3682,10 @@
       { id: 'demo', icon: 'spark', name: 'Explorar con datos de ejemplo', hint: 'Ve todo funcionando y bórralo cuando quieras' }
     ];
     const canNotify = !(notifWhere === 'ios-web' && !standalone);
-    return `<div class="onb-body">${dots}<button type="button" class="onb-back" data-onb="back" aria-label="Regresar">${icon('chev', 2.4)}</button><h2 class="onb-h">Tu primer paso</h2><p class="onb-lede">Elige cómo empezar. En un minuto ves tu mes completo.</p>
+    return `<div class="onb-body">${dots}<button type="button" class="onb-back" data-onb="back" aria-label="Regresar">${icon('chev', 2.4)}</button><div class="onb-headrow"><div><h2 class="onb-h">Tu primer paso</h2><p class="onb-lede">Elige cómo empezar. En un minuto ves tu mes completo.</p></div>${antSide('cheer')}</div>
       <div class="onb-opts first">${firsts.map(x => `<button type="button" class="onb-opt go" data-onbfirst="${x.id}"><span class="oi">${icon(x.icon)}</span><span><b>${x.name}</b><small>${x.hint}</small></span>${icon('chev', 2.2)}</button>`).join('')}</div>
       ${canNotify ? `<button type="button" class="toggle-row" role="switch" aria-checked="${o.notify}" data-onb="notify"><span><b>Avisarme de mis pagos</b><small>Un día antes, a las 9:00 a. m.</small></span><span class="switch" aria-hidden="true" aria-checked="${o.notify}"></span></button>` : ''}
-      ${antMini('cheer')}<button type="button" class="onb-later" data-onb="done">Lo hago después</button>
+      <div class="grow"></div><button type="button" class="onb-later" data-onb="done">Lo hago después</button>
       <p class="onb-priv" style="margin-top:6px">${icon('shield')}Sin cuenta: todo se queda en este dispositivo</p></div>`;
   };
   const drawOnb = () => {
@@ -3701,7 +3702,7 @@
     if (antEl) {
       antMotion(antEl);
       ui.onb.ant = window.DOMIAnt ? window.DOMIAnt(antEl) : null;
-      const mood = antEl.closest('.onb-mini')?.dataset.mood;
+      const mood = antEl.closest('.onb-mini, .onb-side')?.dataset.mood;
       if (mood === 'cheer') setTimeout(() => antSay('happy'), 450);
       if (mood === 'name' && ui.onb.name) setTimeout(() => antSay('happy'), 450);
     }   // hormiga de cristal (imagen) que flota; el 3D queda guardado en vendor/ant3d.js

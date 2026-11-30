@@ -1224,3 +1224,8 @@ html.onb-pending body::after { content: ""; position: fixed; inset: 0; z-index: 
 .onb-mini .onb-ant { width: var(--mini-w, 160px); margin: 0 auto; }
 .onb-mini .ant-refl { margin-top: 2%; }
 .onb-mini.tight .onb-ant { display: none; }
+/* Mascota junto al título (pasos con listas largas) */
+.onb-headrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.onb-side { width: clamp(78px, 24vw, 120px); }
+.onb-side .onb-ant { width: 100%; }
+.onb-side .ant-refl { margin-top: 0; }
