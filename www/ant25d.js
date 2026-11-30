@@ -146,9 +146,20 @@
     return { rot: u('rot'), bend: u('bend'), zoom: u('zoom'), hop: u('hop'), count: idx.length };
   };
 
+  // Reacciones que la app puede pedir: mirar un punto, alegrarse (sonrisa + brinco) o sorprenderse
+  const makeCtl = () => {
+    const c = { lookX: null, lookY: null, happyAt: -9, ohAt: -9 };
+    c.look = (x, y) => { c.lookX = x; c.lookY = y; };
+    c.free = () => { c.lookX = c.lookY = null; };
+    c.react = type => { const n = performance.now() / 1000; if (type === 'oh') c.ohAt = n; else c.happyAt = n; };
+    c.amount = (at, dur) => { const u = (performance.now() / 1000 - at) / dur; return u < 0 || u > 1 ? 0 : Math.sin(Math.PI * Math.min(1, u * 1.6)) * (u < .62 ? 1 : 1 - (u - .62) / .38); };
+    return c;
+  };
+
   window.DOMIAnt = el => {
+    const ctl = makeCtl();
     const base = el.querySelector('.ant-base'), box = el.querySelector('.ant-float');
-    if (!base || !box) return;
+    if (!base || !box) return ctl;
     const start = () => {
       let view, gl;
       try {
@@ -164,14 +175,18 @@
           const t = still ? 0 : ((now - t0) / 1000) % LOOP;
           const scale = Math.min(2, window.devicePixelRatio || 1), w = Math.round(view.clientWidth * scale), h = Math.round(view.clientHeight * scale);
           if (w && (view.width !== w || view.height !== h)) { view.width = w; view.height = h; gl.viewport(0, 0, w, h); }
-          const state = faceAt(t), key = Object.values(state).map(v => v.toFixed(3)).join();
+          const state = faceAt(t);
+          const hap = ctl.amount(ctl.happyAt, 1.4), ohh = ctl.amount(ctl.ohAt, 1.1);
+          if (ctl.lookX != null) { state.gx = clamp1(ctl.lookX); state.gy = clamp1(ctl.lookY); }
+          state.happy = Math.max(state.happy, hap); state.oh = Math.max(state.oh * (1 - hap), ohh); state.wide = Math.max(state.wide, 1 + ohh * .07);
+          const key = Object.values(state).map(v => v.toFixed(3)).join();
           if (key !== shown) { shown = key; paintFace(g, base, eyes, state); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, face); }
           // El dedo, el cursor o la inclinación del celular también la giran
           px += ((parseFloat(el.style.getPropertyValue('--ry')) || 0) / 16 - px) * .07;
           py += ((parseFloat(el.style.getPropertyValue('--rx')) || 0) / 10 - py) * .07;
           const yaw = ease('yaw', t), sway = i => still ? 0 : Math.sin(t / LOOP * Math.PI * 8 + i * 1.7) * 11;
           // Flota despacio (dos veces por ciclo) y encima va el brinco
-          const height = (still ? 0 : -(1 - Math.cos(t / LOOP * Math.PI * 4)) * 30) + ease('lift', t);
+          const height = (still ? 0 : -(1 - Math.cos(t / LOOP * Math.PI * 4)) * 30) + ease('lift', t) - Math.sin(Math.PI * Math.min(1, Math.max(0, (performance.now() / 1000 - ctl.happyAt) / .55))) * 46;
           gl.uniform3f(u.rot, yaw + px * .22, ease('pitch', t) + py * .14, ease('roll', t));
           gl.uniform2f(u.bend, sway(0) - yaw * 24, sway(1) - yaw * 24);
           gl.uniform1f(u.zoom, ease('zoom', t));
@@ -191,5 +206,6 @@
       }
     };
     if (base.complete && base.naturalWidth) start(); else base.addEventListener('load', start, { once: true });
+    return ctl;
   };
 })();
