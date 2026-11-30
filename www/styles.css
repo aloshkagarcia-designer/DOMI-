@@ -1213,3 +1213,9 @@ dialog.sheet:focus, dialog.sheet:focus-visible, .sheet-inner:focus { outline: no
 @media (orientation: landscape) and (min-width: 640px) and (max-height: 500px) { .onb-body.onb-cover { padding-top: 12px; padding-bottom: 12px; } .onb-cover .onb-big { font-size: 34px; } .onb-cover .onb-lede { margin-top: 8px; font-size: 14px; } .onb-cover .onb-cta { margin-top: 14px; gap: 8px; } .onb-cover .onb-priv { margin-top: 8px; } }
 /* Mientras carga la bienvenida, la app no se asoma */
 html.onb-pending body::after { content: ""; position: fixed; inset: 0; z-index: 199; background: #050505; }
+/* Bienvenida: regresar y cerrar */
+.onb-back { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 16px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: #f5f5f2; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
+.onb-back svg { width: 20px; height: 20px; transform: scaleX(-1); }
+.onb-body:has(.onb-back) .onb-dots { margin-left: 52px; }
+.onb-close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); right: 16px; z-index: 2; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: #f5f5f2; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
+.onb-close svg { width: 18px; height: 18px; }

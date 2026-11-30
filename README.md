@@ -30,7 +30,8 @@
 
 App de control de gastos personales para **Mac, Windows, Android e iPhone**. Estética premium negro y blanco con acentos en azul eléctrico y verde fósforo.
 
-**Link para compartir:** https://aloshkagarcia-designer.github.io/DOMI-/
+**Link para compartir (abre la bienvenida):** https://aloshkagarcia-designer.github.io/DOMI-/app/#bienvenida
+**Página de descarga:** https://aloshkagarcia-designer.github.io/DOMI-/
 La página detecta el dispositivo y ofrece la descarga correcta.
 
 ## Funciones

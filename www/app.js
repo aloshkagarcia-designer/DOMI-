@@ -1666,6 +1666,7 @@
       ${notifCard()}
       <section class="card"><h2 class="h2" style="margin-bottom:6px">Perfil</h2><div class="set-list">
         <div class="set-row"><div><div class="label">Tu nombre</div><div class="hint">Para saludarte en el inicio</div></div><input id="setName" value="${esc(s.name)}" placeholder="Opcional" maxlength="24"></div>
+        <div class="set-row"><div><div class="label">Bienvenida</div><div class="hint">Vuelve a ver la presentación y ajusta qué quieres controlar</div></div><button class="btn sm" data-action="onb-again">Ver otra vez</button></div>
         <div class="set-row"><div><div class="label">Mi negocio</div><div class="hint">${state.business ? `${esc(state.business.name)} · apartas ${pctD(state.business.taxPct)} para impuestos` : 'Separa tus finanzas personales de las de tu negocio'}</div></div><button class="btn sm" data-action="biz-setup">${state.business ? 'Editar' : 'Activar'}</button></div>
         <div class="set-row"><div><div class="label">Hogar compartido</div><div class="hint">${state.household ? `${esc(state.household.name)} · ${state.household.members.length} personas` : 'Con quién vives y cómo se reparten'}</div></div><button class="btn sm" data-action="home-setup">${state.household ? 'Editar' : 'Configurar'}</button></div>
         <div class="set-row"><div><div class="label">Moneda</div><div class="hint">Formato de todos los montos</div></div><select id="setCur">${Object.keys(CURRENCIES).map(c => `<option ${c === s.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
@@ -2344,8 +2345,8 @@
   // ---------- Eventos ----------
   const route = () => {
     const v = location.hash.slice(1);
-    // Vista previa de la bienvenida sin tocar los datos: #bienvenida
-    if (v === 'bienvenida') { ui.view = 'inicio'; render(); if (!ui.onb) showOnb(); ui.onb.preview = true; drawOnb(); return; }
+    // Link para compartir: …/app/#bienvenida abre SIEMPRE la bienvenida completa (no borra datos)
+    if (v === 'bienvenida') { ui.view = 'inicio'; render(); if (!ui.onb) showOnb(); return; }
     if (v.startsWith('unir=')) { const code = decodeURIComponent(v.slice(5)); try { localStorage.setItem(JOIN_STORE, code); } catch (e) { /* */ } history.replaceState(null, '', '#hogar'); ui.view = 'hogar'; render(); return openSheet(joinSheet(code)); }
     if (v === 'nuevo') { history.replaceState(null, '', '#inicio'); ui.view = 'inicio'; render(); return openTx(); }
     if (v === 'metas' || v === 'inversiones') { ui.pat = v; history.replaceState(null, '', '#patrimonio'); ui.view = 'patrimonio'; render(); return window.scrollTo({ top: 0 }); }
@@ -2561,6 +2562,7 @@
       case 'pay-recur': ui.payRecur = !ui.payRecur; t.setAttribute('aria-checked', ui.payRecur); t.querySelector('.switch').setAttribute('aria-checked', ui.payRecur); return;
       case 'cfdi-toggle': syncDraft(); ui.draft.cfdi = !ui.draft.cfdi; return redrawTx();
       case 'biz-export': return exportBiz();
+      case 'onb-again': location.hash = 'bienvenida'; return;
       case 'home-share': return openSheet(inviteSheet());
       case 'home-share-go': {
         const b = $('#shareGo'); b.disabled = true; b.textContent = 'Preparando…';
@@ -3650,8 +3652,8 @@
   const ANT_FACE = `<svg class="ant-face" viewBox="0 0 527 617" aria-hidden="true"><defs><radialGradient id="antW" cx=".5" cy=".4" r=".62"><stop offset=".6" stop-color="#fbfbfd"/><stop offset="1" stop-color="#c6c9d8"/></radialGradient><linearGradient id="antL" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#dce9ff"/><stop offset=".55" stop-color="#9dbcff"/><stop offset="1" stop-color="#8fe6d4"/></linearGradient>${[147, 374].map((x, i) => `<clipPath id="antE${i}"><ellipse cx="${x}" cy="412" rx="68" ry="75.5"/></clipPath>`).join('')}</defs>${[147, 374].map((x, i) => `<g class="af-eye" style="transform-origin:${x}px 412px"><ellipse cx="${x}" cy="412" rx="68" ry="75.5" fill="url(#antW)"/><g clip-path="url(#antE${i})"><g class="af-pupil"><circle cx="${x + (i ? -1 : 4)}" cy="412" r="38.5" fill="#030305"/><circle cx="${x + (i ? 15 : 20)}" cy="399" r="11.5" fill="#fff"/></g><g class="af-lid"><path d="M${x - 80} 250H${x + 80}V474Q${x} 512 ${x - 80} 474Z" fill="url(#antL)" stroke="#2b3f78" stroke-width="5"/></g><g class="af-cheek"><path d="M${x - 80} 600H${x + 80}V500Q${x} 450 ${x - 80} 500Z" fill="url(#antL)" stroke="#2b3f78" stroke-width="5"/></g></g></g>`).join('')}<g class="af-mouth af-smile"><path d="M203 493Q262 539 321 493" fill="none" stroke="#03060f" stroke-width="10" stroke-linecap="round"/></g><g class="af-mouth af-oh"><ellipse cx="262" cy="513" rx="15" ry="19" fill="#03060f"/></g><g class="af-mouth af-grin"><path d="M210 495Q262 507 314 495Q304 543 262 543Q220 543 210 495Z" fill="#03060f"/></g></svg>`;
   const onbHtml = () => {
     const o = ui.onb, dots = `<div class="onb-dots" aria-hidden="true">${[1, 2, 3, 4].map(i => `<i class="${i <= o.step ? 'on' : ''}"></i>`).join('')}</div>`;
-    const skip = '<button type="button" class="onb-skip" data-onb="skip">Omitir</button>';
-    if (o.step === 1) return `<div class="onb-body onb-cover"><div class="onb-stage"><div class="onb-ant" id="onbAnt" role="img" aria-label="DOMI"><div class="ant-body"><div class="ant-float"><div class="ant-head"><img class="ant-img ant-base" src="img/hormiga.webp" alt="" draggable="false"><img class="ant-img ant-horn l" src="img/hormiga.webp" alt="" draggable="false"><img class="ant-img ant-horn r" src="img/hormiga.webp" alt="" draggable="false">${ANT_FACE}</div></div></div><img class="ant-refl" src="img/hormiga-reflejo.webp" alt="" draggable="false"></div></div>${o.preview ? '<p class="ant-status" id="antStatus">3D: comprobando…</p>' : ''}<div class="grow"></div>
+    const skip = `<button type="button" class="onb-back" data-onb="back" aria-label="Regresar">${icon('chev', 2.4)}</button><button type="button" class="onb-skip" data-onb="skip">Omitir</button>`;
+    if (o.step === 1) return `<div class="onb-body onb-cover">${o.again ? `<button type="button" class="onb-close" data-onb="done" aria-label="Cerrar">${icon('x', 2.2)}</button>` : ''}<div class="onb-stage"><div class="onb-ant" id="onbAnt" role="img" aria-label="DOMI"><div class="ant-body"><div class="ant-float"><div class="ant-head"><img class="ant-img ant-base" src="img/hormiga.webp" alt="" draggable="false"><img class="ant-img ant-horn l" src="img/hormiga.webp" alt="" draggable="false"><img class="ant-img ant-horn r" src="img/hormiga.webp" alt="" draggable="false">${ANT_FACE}</div></div></div><img class="ant-refl" src="img/hormiga-reflejo.webp" alt="" draggable="false"></div></div><div class="grow"></div>
       <h1 class="onb-big">Tu dinero.<br><span>Bajo tu</span><br>dominio<i>.</i></h1>
       <p class="onb-lede">Gastos, deudas, ahorro, tu negocio y la casa, en un solo lugar. Sin anuncios.</p>
       <div class="onb-cta"><button type="button" class="btn green" data-onb="next">Empezar</button><button type="button" class="btn" data-onb="login">Ya tengo cuenta</button></div>
@@ -3674,7 +3676,7 @@
       { id: 'demo', icon: 'spark', name: 'Explorar con datos de ejemplo', hint: 'Ve todo funcionando y bórralo cuando quieras' }
     ];
     const canNotify = !(notifWhere === 'ios-web' && !standalone);
-    return `<div class="onb-body">${dots}<h2 class="onb-h">Tu primer paso</h2><p class="onb-lede">Elige cómo empezar. En un minuto ves tu mes completo.</p>
+    return `<div class="onb-body">${dots}<button type="button" class="onb-back" data-onb="back" aria-label="Regresar">${icon('chev', 2.4)}</button><h2 class="onb-h">Tu primer paso</h2><p class="onb-lede">Elige cómo empezar. En un minuto ves tu mes completo.</p>
       <div class="onb-opts first">${firsts.map(x => `<button type="button" class="onb-opt go" data-onbfirst="${x.id}"><span class="oi">${icon(x.icon)}</span><span><b>${x.name}</b><small>${x.hint}</small></span>${icon('chev', 2.2)}</button>`).join('')}</div>
       ${canNotify ? `<button type="button" class="toggle-row" role="switch" aria-checked="${o.notify}" data-onb="notify"><span><b>Avisarme de mis pagos</b><small>Un día antes, a las 9:00 a. m.</small></span><span class="switch" aria-hidden="true" aria-checked="${o.notify}"></span></button>` : ''}
       <div class="grow"></div><button type="button" class="onb-later" data-onb="done">Lo hago después</button>
@@ -3690,17 +3692,10 @@
     if (antEl) { antMotion(antEl); if (window.DOMIAnt) window.DOMIAnt(antEl); }   // hormiga de cristal (imagen) que flota; el 3D queda guardado en vendor/ant3d.js
     $$('.app, #tabbar').forEach(x => { x.inert = true; });
   };
-  const showOnb = () => { ui.onb = { step: 1, name: '', currency: guessCurrency(), picks: ['gastos'], notify: true }; drawOnb(); };
+  const showOnb = () => { const s0 = state.settings; ui.onb = { step: 1, name: s0.name || '', currency: s0.onboarded ? s0.currency : guessCurrency(), picks: ['gastos', ...(state.business ? ['negocio'] : []), ...(state.household ? ['casa'] : [])], notify: true, again: !!s0.onboarded }; drawOnb(); };
   const onbSync = () => { const n = $('#onbName'); if (n && ui.onb) ui.onb.name = n.value.trim(); };
   // Aplica lo elegido y cierra la bienvenida
   const finishOnb = async (then) => {
-    if (ui.onb && ui.onb.preview) {   // vista previa: solo se cierra, no cambia nada
-      history.replaceState(null, '', '#inicio');
-      const box = $('#onb'); if (box) box.classList.add('out');
-      setTimeout(() => { if (box && box.parentNode) box.parentNode.removeChild(box); }, 260);
-      $$('.app, #tabbar').forEach(x => { x.inert = false; }); ui.onb = null; render();
-      return toast('Vista previa de la bienvenida cerrada');
-    }
     const o = ui.onb || { picks: [] };
     onbSync();
     if (o.name) state.settings.name = o.name;
@@ -3715,6 +3710,7 @@
     location.hash = 'inicio'; render();
     if (o.notify && then && notifWhere !== 'ios-web') { try { if (await askNotifPermission()) setNotif({ on: true }); } catch (e) { /* sin permiso */ } }
     if (then) then();
+    else if (o.again) toast('Listo. Tus ajustes se guardaron.');
     else toast(state.settings.name ? `Listo, ${state.settings.name}. Toca + para registrar tu primer movimiento.` : 'Listo. Toca + para registrar tu primer movimiento.');
   };
   const onbClick = t => {
@@ -3736,6 +3732,7 @@
     }
     const a = t.dataset.onb;
     if (a === 'next') { onbSync(); o.step++; drawOnb(); if (o.step === 2) setTimeout(() => $('#onbName')?.focus(), 80); return true; }
+    if (a === 'back') { onbSync(); o.step = Math.max(1, o.step - 1); drawOnb(); return true; }
     if (a === 'skip' || a === 'done') { finishOnb(null); return true; }
     if (a === 'login') { finishOnb(() => openSheet(syncForm('login'))); return true; }
     if (a === 'notify') { o.notify = !o.notify; t.setAttribute('aria-checked', o.notify); t.querySelector('.switch').setAttribute('aria-checked', o.notify); return true; }
