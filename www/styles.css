@@ -1229,3 +1229,8 @@ html.onb-pending body::after { content: ""; position: fixed; inset: 0; z-index: 
 .onb-side { width: clamp(78px, 24vw, 120px); }
 .onb-side .onb-ant { width: 100%; }
 .onb-side .ant-refl { margin-top: 0; }
+/* Computadora, paso 4: mascota grande en el espacio libre a la derecha */
+.onb-big-ant { position: absolute; left: calc(100% + 56px); top: 50%; width: 280px; transform: translateY(-50%); pointer-events: none; }
+.onb-big-ant .onb-ant { width: 100%; }
+@media (max-width: 1099px) { .onb-big-ant { left: calc(100% + 20px); width: 200px; } }
+.onb:has(.onb-big-ant) { overflow-x: hidden; }
