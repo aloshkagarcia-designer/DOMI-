@@ -700,7 +700,12 @@
     const projection = isCur ? dailyAvg * daysIn(ui.month) : exp;
     const delta = prev.exp ? ((exp - prev.exp) / prev.exp) * 100 : null;
     const pendingReimb = sum(state.tx.filter(t => t.reimb === 'pending'), t => t.amount);
-    const { int, cents } = moneySplit(bal);
+    // Disponible = lo que traes de meses anteriores + lo de este mes (así no «se borra» al cambiar de mes)
+    const mStart = `${ui.month}-01`;
+    const carry = Math.round(sum(state.tx.filter(t => t.space !== 'biz' && t.date < mStart), signed) * 100) / 100;
+    const avail = Math.round((carry + bal) * 100) / 100;
+    const { int, cents } = moneySplit(avail);
+    const prevName = monthName(shiftYM(ui.month, -1)).split(' ')[0].toLowerCase();
 
     const legendData = cats.length > 5 ? [...cats.slice(0, 4), { name: 'Otras', color: '#3a3a3e', value: sum(cats.slice(4), c => c.value) }] : cats;
 
@@ -708,8 +713,9 @@
     ${noticeBanner()}
     <div class="grid dash">
       <section class="hero" aria-label="Balance del mes">
-        <div class="eyebrow">Balance · ${esc(monthName(ui.month))}</div>
-        <div class="hero-amount num"><span class="sign">${bal < 0 ? '−' : ''}</span>${esc(int)}<span class="cents">${esc(cents)}</span></div>
+        <div class="eyebrow">Disponible · ${esc(monthName(ui.month))}</div>
+        <div class="hero-amount num"><span class="sign">${avail < 0 ? '−' : ''}</span>${esc(int)}<span class="cents">${esc(cents)}</span></div>
+        ${carry ? `<div class="hero-carry">Traes <b>${money(carry, { compact: true })}</b> de ${esc(prevName)} · este mes <b class="${bal >= 0 ? 'pos' : ''}">${bal >= 0 ? '+' : '−'}${money(Math.abs(bal), { compact: true })}</b></div>` : ''}
         <div class="hero-sub">${inc ? `Ahorras <b class="pos">${pctFmt(Math.max(savingRate, 0))}</b> de lo que ganas este mes${inv > 0 ? ` · <b>${money(inv, { compact: true })}</b> invertidos` : ''}.` : 'Registra tus ingresos para medir tu tasa de ahorro.'}</div>
         <div class="hero-stats">
           <div class="hero-stat"><div class="eyebrow"><i class="dot g"></i>Ingresos</div><strong class="num">${money(inc, { compact: true })}</strong></div>
@@ -968,7 +974,7 @@
     if (!debts.length && !recv.length) {
       if (!state.tx.length) return '';
       return `<section class="card c-debts debt-empty"><div><b>¿Debes algo o te deben?</b><p>Anótalo para que no se te olvide: tarjetas, préstamos, clientes o amigos.</p></div>
-        <div class="client-acts"><button class="btn sm" data-action="debt-new">Debo</button><button class="btn sm" data-action="recv-new">Me deben</button></div></section>`;
+        <div class="client-acts"><button class="btn sm" data-action="owe-person">Le debo a alguien</button><button class="btn sm" data-action="lend-person">Alguien me debe</button></div></section>`;
     }
     const owe = sum(debts, d => d.balance), monthly = sum(debts, d => Math.min(d.payment || 0, d.balance));
     const cli = sum(recvOpen('client'), recvPending), per = sum(recvOpen('person'), recvPending);
@@ -981,6 +987,7 @@
         <a href="#deudas" data-dtab="me"><div class="eyebrow">Te deben</div><div class="v num pos">${money(cli + per, { compact: true })}</div><small>${cli && per ? `Clientes ${money(cli, { compact: true })} · Personas ${money(per, { compact: true })}` : cli ? 'Clientes' : per ? 'Personas' : 'Nadie'}</small></a>
       </div>
       ${overdue ? `<div class="alert-row red">${icon('alert')}<span><b>${esc(overdue.name)} te debe</b><small>${money(recvPending(overdue), { compact: true })} · vencida hace ${daysSince(overdue.dueDate)} ${daysSince(overdue.dueDate) === 1 ? 'día' : 'días'}</small></span><button class="btn sm danger" data-collect="${overdue.id}">Cobrar</button></div>` : ''}
+      <div class="dh-add"><button class="btn sm" data-action="owe-person">${icon('plus', 2.2)}Le debo a alguien</button><button class="btn sm" data-action="lend-person">${icon('plus', 2.2)}Alguien me debe</button></div>
       ${nxt ? `<div class="alert-row blue">${icon(debtType(nxt.d.type).icon)}<span><b>${esc(nxt.d.name)}</b><small>${money(Math.min(nxt.d.payment, nxt.d.balance), { compact: true })} · tu pago es ${inDays(nxt.due)}</small></span><button class="btn green sm" data-debt="${nxt.d.id}">Pagar</button></div>` : ''}
     </section>`;
   };
@@ -1047,12 +1054,19 @@
 
   // ---------- Formularios de deudas y cobros ----------
   const dayOptions = sel => `<option value="">Sin fecha fija</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${+sel === i + 1 ? 'selected' : ''}>Día ${i + 1}</option>`).join('')}`;
+  const peopleList = () => {
+    const names = new Set();
+    (state.household?.members || []).filter(m => !m.me && m.name).forEach(m => names.add(m.name));
+    (state.debts || []).filter(d => d.type === 'persona').forEach(d => names.add(d.name));
+    (state.receivables || []).filter(r => r.kind === 'person').forEach(r => names.add(r.name));
+    return `<datalist id="peopleList">${[...names].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  };
   const debtForm = id => {
-    const d = id ? state.debts.find(x => x.id === id) : { name: '', type: ui.debtType || 'tarjeta', balance: '', original: '', payment: '', dueDay: '', rate: '' };
+    const d = id ? state.debts.find(x => x.id === id) : { name: ui.debtName || '', type: ui.debtType || 'tarjeta', balance: '', original: '', payment: '', dueDay: '', rate: '' };
     const type = ui.debtType || d.type;
     return `${sheetHead(id ? 'Editar deuda' : 'Nueva deuda')}
     <form id="debtForm" data-id="${id || ''}" autocomplete="off">
-      <label><span class="field-label">Nombre</span><input class="input" name="name" required maxlength="40" placeholder="Ej. Tarjeta BBVA, Préstamo auto, Mamá" value="${esc(d.name)}"></label>
+      <label><span class="field-label">${type === 'persona' ? '¿A quién le debes?' : 'Nombre'}</span><input class="input" name="name" required maxlength="40" list="peopleList" placeholder="${type === 'persona' ? 'Ej. Doris' : 'Ej. Tarjeta BBVA, Préstamo auto, Mamá'}" value="${esc(d.name)}"></label>${peopleList()}
       <span class="field-label">Tipo</span>
       <div class="sub-chips">${DEBT_TYPES.map(t => `<button type="button" class="sub-chip" data-debttype="${t.id}" aria-pressed="${type === t.id}">${icon(t.icon)}${t.name}</button>`).join('')}</div>
       <div class="row2" style="margin-top:6px">
@@ -1095,12 +1109,12 @@
     </form>`;
   };
   const recvForm = id => {
-    const r = id ? state.receivables.find(x => x.id === id) : { kind: ui.mtab === 'personas' ? 'person' : 'client', name: '', concept: '', amount: '', dueDate: iso(new Date(Date.now() + 15 * 86400000)), invoice: '' };
+    const r = id ? state.receivables.find(x => x.id === id) : { kind: ui.recvPerson || ui.mtab === 'personas' ? 'person' : 'client', name: ui.recvName || '', concept: '', amount: '', dueDate: iso(new Date(Date.now() + 15 * 86400000)), invoice: '' };
     const kind = ui.recvKind || r.kind, client = kind === 'client';
     return `${sheetHead(id ? 'Editar cobro' : client ? 'Nuevo cobro a cliente' : 'Préstamo a una persona')}
     <form id="recvForm" data-id="${id || ''}" autocomplete="off">
       ${id ? '' : `<div class="seg" role="group"><button type="button" data-recvkind="client" aria-pressed="${client}">Cliente</button><button type="button" data-recvkind="person" aria-pressed="${!client}">Persona</button></div>`}
-      <label><span class="field-label">${client ? 'Cliente' : '¿Quién te debe?'}</span><input class="input" name="name" required maxlength="40" placeholder="${client ? 'Ej. Estudio Norte' : 'Ej. Olivia'}" value="${esc(r.name)}"></label>
+      <label><span class="field-label">${client ? 'Cliente' : '¿Quién te debe?'}</span><input class="input" name="name" required maxlength="40" ${client ? '' : 'list="peopleList"'} placeholder="${client ? 'Ej. Estudio Norte' : 'Ej. Olivia'}" value="${esc(r.name)}"></label>${client ? '' : peopleList()}
       <label><span class="field-label">${client ? 'Concepto o proyecto' : 'Concepto'}</span><input class="input" name="concept" maxlength="60" placeholder="${client ? 'Ej. Branding completo' : 'Ej. Préstamo para la renta'}" value="${esc(r.concept || '')}"></label>
       <div class="row2">
         <label><span class="field-label">Monto</span><input class="input" name="amount" inputmode="decimal" required placeholder="0" value="${r.amount || ''}"></label>
@@ -1362,7 +1376,7 @@
     return head + `
     ${homeLinked() && !me ? `<div class="alert-row blue" style="margin:0 0 12px">${icon('person')}<span><b>¿Quién eres en este hogar?</b><small>Para calcular tu parte de cada gasto</small></span><button class="btn sm" data-action="home-who">Elegir</button></div>` : ''}
     <section class="card hm-members"><div class="card-head"><h2 class="h2">Quiénes viven aquí</h2><button class="link" data-action="home-setup">Editar</button></div>
-      <ul class="hm-list">${h.members.map(m => `<li>${avatar(m)}<span class="hm-name">${esc(m.name)}${m.me ? ' <small>(tú)</small>' : ''}${homeLinked() ? `<em class="hm-tag ${m.uid ? 'on' : ''}">${m.uid ? 'En DOMI' : 'Sin unirse'}</em>` : ''}</span><span class="hm-pct num">${pctFmt(sh[m.id] * 100)}</span></li>`).join('')}</ul>
+      <ul class="hm-list">${h.members.map(m => `<li>${avatar(m)}<span class="hm-name">${esc(m.name)}${m.me ? ' <small>(tú)</small>' : ''}${homeLinked() ? `<em class="hm-tag ${m.uid ? 'on' : ''}">${m.uid ? 'En DOMI' : 'Sin unirse'}</em>` : ''}</span><span class="hm-pct num">${pctFmt(sh[m.id] * 100)}</span>${m.me ? '' : `<span class="hm-owe"><button class="btn sm" data-action="owe-person" data-name="${esc(m.name)}">Le debo</button><button class="btn sm" data-action="lend-person" data-name="${esc(m.name)}">Me debe</button></span>`}</li>`).join('')}</ul>
       ${shareRow()}
       <p class="inv-note">${modeTxt}${h.mode === 'income' ? ': cada quien aporta en proporción a lo que gana' : h.mode === 'percent' ? ': cada quien aporta el porcentaje acordado' : ': todos aportan lo mismo'}.</p></section>
     <div class="grid two-col" style="margin-top:12px">
@@ -2413,7 +2427,11 @@
     if (t.dataset.dtab) { ui.dtab = t.dataset.dtab; if (t.tagName === 'A') return; return render(); }
     if (t.dataset.mtab) { ui.mtab = t.dataset.mtab; return render(); }
     if (t.dataset.debt) { ui.debtOp = 'pay'; return openSheet(debtSheet(t.dataset.debt)); }
-    if (t.dataset.debttype) { ui.debtType = t.dataset.debttype; $$('[data-debttype]').forEach(b => b.setAttribute('aria-pressed', b === t)); return; }
+    if (t.dataset.debttype) {
+      ui.debtType = t.dataset.debttype; $$('[data-debttype]').forEach(b => b.setAttribute('aria-pressed', b === t));
+      const f = $('#debtForm'); if (f) { const lab = f.name.previousElementSibling; if (lab) lab.textContent = ui.debtType === 'persona' ? '¿A quién le debes?' : 'Nombre'; f.name.placeholder = ui.debtType === 'persona' ? 'Ej. Doris' : 'Ej. Tarjeta BBVA, Préstamo auto, Mamá'; }
+      return;
+    }
     if (t.dataset.debtop) { ui.debtOp = t.dataset.debtop; return openSheet(debtSheet($('#debtMoveForm').dataset.id)); }
     if (t.dataset.recv) { ui.recvKind = null; return openSheet(recvForm(t.dataset.recv)); }
     if (t.dataset.recvkind) { ui.recvKind = t.dataset.recvkind; const f = $('#recvForm'); const keep = f ? { n: f.name.value, c: f.concept.value, a: f.amount.value } : null; openSheet(recvForm()); if (keep) { const g = $('#recvForm'); g.name.value = keep.n; g.concept.value = keep.c; g.amount.value = keep.a; } return; }
@@ -2521,7 +2539,9 @@
       case 'notif-bg': setNotif({ bg: !notifCfg().bg }); return render();
       case 'notif-test': await testNotif(); return toast('En 5 segundos te llega un aviso de prueba');
       case 'ics-all': return addToCalendar({ all: true });
-      case 'debt-new': ui.debtType = null; return openSheet(debtForm());
+      case 'debt-new': ui.debtType = null; ui.debtName = ''; return openSheet(debtForm());
+      case 'owe-person': ui.debtType = 'persona'; ui.debtName = t.dataset.name || ''; openSheet(debtForm()); ui.debtName = ''; setTimeout(() => { const f = $('#debtForm'); if (f) (f.name.value ? f.balance : f.name).focus(); }, 60); return;
+      case 'lend-person': ui.recvKind = 'person'; ui.recvPerson = true; ui.recvName = t.dataset.name || ''; ui.recvLend = false; openSheet(recvForm()); ui.recvPerson = false; ui.recvName = ''; setTimeout(() => { const f = $('#recvForm'); if (f) (f.name.value ? f.amount : f.name).focus(); }, 60); return;
       case 'debt-edit': ui.debtType = null; return openSheet(debtForm(t.dataset.id));
       case 'debt-del': {
         const i = state.debts.findIndex(x => x.id === t.dataset.id); const [rm] = state.debts.splice(i, 1); save(); closeSheet(); render();

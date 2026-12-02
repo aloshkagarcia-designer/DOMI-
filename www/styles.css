@@ -1234,3 +1234,14 @@ html.onb-pending body::after { content: ""; position: fixed; inset: 0; z-index: 
 .onb-big-ant .onb-ant { width: 100%; }
 @media (max-width: 1099px) { .onb-big-ant { left: calc(100% + 20px); width: 200px; } }
 .onb:has(.onb-big-ant) { overflow-x: hidden; }
+/* Disponible: lo que traes del mes anterior */
+.hero-carry { color: rgba(255, 255, 255, .62); font-size: 13.5px; margin: -2px 0 6px; }
+.hero-carry b { color: #fff; font-weight: 600; }
+.hero-carry b.pos { color: var(--green); }
+/* Deudas con personas: accesos directos */
+.dh-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.dh-add .btn { gap: 6px; }
+.dh-add .btn svg { width: 16px; height: 16px; }
+.hm-list li:has(.hm-owe) { grid-template-columns: 38px minmax(0, 1fr) auto; row-gap: 8px; }
+.hm-owe { grid-column: 2 / -1; display: flex; gap: 8px; }
+.hm-owe .btn { flex: 1; height: 34px; font-size: 13px; }
