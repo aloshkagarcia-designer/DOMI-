@@ -997,7 +997,7 @@
     const months = monthsToPay(d), done = d.balance <= 0.004;
     const top = activeDebts().filter(x => x.rate > 0).sort((a, b) => b.rate - a.rate)[0];
     const prio = !done && top && top.id === d.id && activeDebts().length > 1;
-    const meta = [d.dueDay ? `Paga el día ${d.dueDay}` : (d.type === 'persona' ? 'Sin fecha fija' : ''), d.rate ? `${d.rate}% anual` : (d.type === 'msi' || d.type === 'persona' ? 'Sin intereses' : '')].filter(Boolean).join(' · ');
+    const meta = [d.concept || '', d.dueDay ? `Paga el día ${d.dueDay}` : (d.type === 'persona' ? 'Sin fecha fija' : ''), d.rate ? `${d.rate}% anual` : (d.type === 'msi' || d.type === 'persona' ? 'Sin intereses' : '')].filter(Boolean).join(' · ');
     return `<article class="card debt-card ${done ? 'done' : ''}" data-debt="${d.id}" role="button" tabindex="0">
       <div class="goal-top"><div class="dc-id"><div class="tx-ico">${icon(t.icon)}</div><div><div class="goal-name">${esc(d.name)}</div><div class="tx-meta"><span>${esc(meta || t.name)}</span></div></div></div>
         ${done ? '<span class="tag">LIQUIDADA</span>' : prio ? '<span class="tag over">PRIORIDAD</span>' : ''}</div>
@@ -1062,11 +1062,13 @@
     return `<datalist id="peopleList">${[...names].map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
   };
   const debtForm = id => {
-    const d = id ? state.debts.find(x => x.id === id) : { name: ui.debtName || '', type: ui.debtType || 'tarjeta', balance: '', original: '', payment: '', dueDay: '', rate: '' };
+    const d = id ? state.debts.find(x => x.id === id) : { name: ui.debtName || '', concept: '', type: ui.debtType || 'tarjeta', balance: '', original: '', payment: '', dueDay: '', rate: '' };
     const type = ui.debtType || d.type;
     return `${sheetHead(id ? 'Editar deuda' : 'Nueva deuda')}
     <form id="debtForm" data-id="${id || ''}" autocomplete="off">
       <label><span class="field-label">${type === 'persona' ? '¿A quién le debes?' : 'Nombre'}</span><input class="input" name="name" required maxlength="40" list="peopleList" placeholder="${type === 'persona' ? 'Ej. Doris' : 'Ej. Tarjeta BBVA, Préstamo auto, Mamá'}" value="${esc(d.name)}"></label>${peopleList()}
+      <label><span class="field-label">Concepto · ¿por qué?</span><input class="input" name="concept" maxlength="60" list="conceptList" placeholder="Ej. Oxxo, Colegiatura, Renta" value="${esc(d.concept || '')}"></label>
+      <datalist id="conceptList">${['Oxxo', 'Colegiatura', 'Renta', 'Súper', 'Préstamo', 'Comida', 'Gasolina', 'Servicios'].map(c => `<option value="${c}">`).join('')}</datalist>
       <span class="field-label">Tipo</span>
       <div class="sub-chips">${DEBT_TYPES.map(t => `<button type="button" class="sub-chip" data-debttype="${t.id}" aria-pressed="${type === t.id}">${icon(t.icon)}${t.name}</button>`).join('')}</div>
       <div class="row2" style="margin-top:6px">
@@ -1087,7 +1089,7 @@
   const debtSheet = id => {
     const d = state.debts.find(x => x.id === id), op = ui.debtOp || 'pay', months = monthsToPay(d);
     const sugg = d.payment ? Math.min(d.payment, d.balance) : '';
-    return `<div class="sheet-head"><div><h2 class="h2" id="sheetTitle" style="font-size:20px">${esc(d.name)}</h2><div class="tx-meta" style="margin-top:2px">${esc(debtType(d.type).name)}${d.dueDay ? ` · paga el día ${d.dueDay}` : ''}</div></div><button type="button" class="icon-btn" data-action="close" aria-label="Cerrar">${icon('x')}</button></div>
+    return `<div class="sheet-head"><div><h2 class="h2" id="sheetTitle" style="font-size:20px">${esc(d.name)}</h2><div class="tx-meta" style="margin-top:2px">${d.concept ? esc(d.concept) + ' · ' : ''}${esc(debtType(d.type).name)}${d.dueDay ? ` · paga el día ${d.dueDay}` : ''}</div></div><button type="button" class="icon-btn" data-action="close" aria-label="Cerrar">${icon('x')}</button></div>
     <div class="inv-stats">
       <div><span class="eyebrow">Debes</span><b class="num">${money(d.balance, { compact: true })}</b></div>
       <div><span class="eyebrow">Pago al mes</span><b class="num">${d.payment ? money(d.payment, { compact: true }) : '—'}</b></div>
@@ -2868,7 +2870,7 @@
       const id = f.dataset.id, balance = parseAmount(f.balance.value), name = f.name.value.trim();
       if (!name) return toast('Ponle nombre a la deuda');
       if (!balance && !id) { f.balance.focus(); return toast('Escribe cuánto debes'); }
-      const data = { name, type: ui.debtType || (id ? state.debts.find(x => x.id === id).type : 'tarjeta'), balance, original: Math.max(parseAmount(f.original.value) || 0, balance), payment: parseAmount(f.payment.value) || 0, dueDay: +f.dueDay.value || null, rate: parseAmount(f.rate.value) || 0 };
+      const data = { name, concept: f.concept.value.trim(), type: ui.debtType || (id ? state.debts.find(x => x.id === id).type : 'tarjeta'), balance, original: Math.max(parseAmount(f.original.value) || 0, balance), payment: parseAmount(f.payment.value) || 0, dueDay: +f.dueDay.value || null, rate: parseAmount(f.rate.value) || 0 };
       state.debts = state.debts || [];
       if (id) Object.assign(state.debts.find(x => x.id === id), data);
       else state.debts.push({ id: uid(), ...data, history: [{ date: today(), balance }], created: Date.now() });
